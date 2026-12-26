@@ -1,0 +1,1 @@
+com.cyberday1.starforge.compat.kubejs.StarforgeKubeJSPlugin

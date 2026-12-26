@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "minecraft:nether_star"
+    },
+    "L": {
+      "item": "minecraft:lapis_block"
+    },
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "E": {
+      "item": "minecraft:enchanting_table"
+    },
+    "D": {
+      "item": "minecraft:diamond_block"
+    },
+    "H": {
+      "item": "minecraft:dragon_head"
+    }
+  },
+  "pattern": [
+    "SLS",
+    "NEN",
+    "DHD"
+  ],
+  "result": {
+    "id": "starforge_enchanting:enchanting_table",
+    "count": 1
+  }
+}

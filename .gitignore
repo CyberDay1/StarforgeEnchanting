@@ -1,0 +1,31 @@
+# gradle
+build/
+.gradle/
+.kotlin/
+
+# idea / eclipse
+.idea/
+out/
+*.iml
+bin/
+.classpath
+.project
+.settings/
+
+# runs
+run/
+run-*/
+runs/
+
+# stonecutter
+versions/*/src/
+versions/*/build/
+versions/*/.gradle/
+versions/*/run*/
+
+# Jekyll
+docs/_site/
+docs/.jekyll-cache/
+docs/.jekyll-metadata
+docs/.bundle/
+docs/vendor/

@@ -1,0 +1,12 @@
+<link rel="icon" href="{{ '/assets/images/starforge.png' | relative_url }}" type="image/png">
+<link rel="preload" href="{{ '/assets/fonts/jersey-10.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
+<script>
+  try {
+    for (const key of ['theme', 'palette']) {
+      const value = localStorage.getItem('starforge.docs.' + key);
+      if (value) document.documentElement.dataset[key] = value;
+    }
+  } catch (_) {}
+</script>
+<link rel="stylesheet" href="{{ '/assets/starforge.css' | relative_url }}">
+<script src="{{ '/assets/display.js' | relative_url }}" defer></script>

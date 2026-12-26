@@ -1,0 +1,34 @@
+title: Starforge Enchanting
+description: Craft the table, choose an enchantment and set up prices and unlocks for NeoForge modpacks.
+theme: just-the-docs
+color_scheme: starforge
+plugins:
+  - jekyll-relative-links
+  - jekyll-seo-tag
+markdown: kramdown
+kramdown:
+  input: GFM
+  auto_ids: true
+  syntax_highlighter: rouge
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+search_enabled: true
+search:
+  heading_level: 3
+  previews: 2
+  rel_url: true
+heading_anchors: true
+enable_copy_code_button: true
+aux_links:
+  "GitHub":
+    - https://github.com/CyberDay1/StarforgeEnchanting
+back_to_top: true
+back_to_top_text: Back to top
+footer_content: 'Starforge Enchanting by CyberDay1 · <a href="https://github.com/CyberDay1/StarforgeEnchanting/issues">Report an issue</a>'
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor

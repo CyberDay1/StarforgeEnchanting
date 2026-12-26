@@ -1,0 +1,21 @@
+# Copy to the test version's run-gametest/config directory.
+# Set STARFORGE_TEST_UNLOCKS=1 for the runGameTestServer task.
+# Install NeoVeinminer in run-gametest/mods and set STARFORGE_WITH_NVM=1 for the extra case.
+# The missing advancement and custom prices are intentional for these tests.
+[pricing]
+xpPerLevel = 37
+diamondsPerLevel = 3
+[overenchanting]
+extraLevels = 2
+extraLevelMultiplier = 1.5
+[access]
+requireEnchantingAccess = false
+requireOverenchantingAccess = false
+lockedEnchantments = []
+unlockRules = [
+    "enchanting any tag:pack.enchanting advancement:minecraft:story/enter_the_nether",
+    "minecraft:efficiency all tag:pack.efficiency advancement:minecraft:story/cure_zombie_villager",
+    "neoveinminer:vein_mine any tag:pack.miner",
+    "overenchanting any advancement:minecraft:story/obtain_armor",
+    "minecraft:fortune any advancement:starforge_enchanting_test:missing"
+]

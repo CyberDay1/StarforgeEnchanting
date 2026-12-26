@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "starforge_enchanting:item/enchanting_table"
+  }
+}

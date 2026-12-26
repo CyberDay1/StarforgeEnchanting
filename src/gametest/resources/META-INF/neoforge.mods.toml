@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${license}"
+
+# Dev-only test mod: GameTests and a test datapack. Never part of the release jar.
+[[mods]]
+modId="starforge_enchanting_test"
+version="${mod_version}"
+displayName="Starforge Enchanting GameTests"
+
+[[dependencies.starforge_enchanting_test]]
+modId="starforge_enchanting"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

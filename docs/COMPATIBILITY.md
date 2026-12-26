@@ -1,0 +1,42 @@
+---
+title: Installation and versions
+parent: Guides
+nav_order: 2
+---
+
+# Installation and versions
+
+## Choose the right build
+
+Match the Minecraft version suffix on the Starforge jar to your game. The NeoForge versions below come from Starforge's five build targets. Choose a loader for your exact Minecraft version that also works with the rest of your pack.
+
+| Minecraft | Java | NeoForge minimum declared | Built with | KubeJS plugin |
+|---|---|---|---|---|
+| 1.21.1 | 21 | `21.1.200` | `21.1.268` | Yes |
+| 26.1.2 | 25 | `26.1.0.19-beta` | `26.1.2.130` | Yes |
+| 26.2 | 25 | `26.2.0.3-beta` | `26.2.0.95` | No |
+| 26.3 | 25 | `26.3.0.83` | `26.3.0.119` | No |
+| 26.4.1 | 25 | `26.4.0.34-beta` | `26.4.1.3-beta` | No |
+
+All five builds support [player tags and advancements](UNLOCKS.md) and the [Java API](JAVA_API.md). You can play without any integration mods.
+
+## Install the jar
+
+1. Close the game or stop the server. Put one matching Starforge jar in the instance's `mods/` folder. For example, the 26.2 jar ends in `+26.2.jar`.
+2. For multiplayer, use the same build on the server and every client. A client with an incompatible menu protocol cannot join.
+3. Start the game and look for **Starforge Enchanting Table** under **Functional Blocks** in Creative. In Survival, [craft it](guides/getting-started.md#craft-the-table).
+4. Open the table with a plain book. A search for `Protection` should find Protection in an unmodified pack.
+
+To change prices or unlocks, edit the [server config](modpack-configuration.md#which-file-to-edit). Players receive the menu's settings when they open it.
+
+## NeoVeinminer
+
+With a matching NeoVeinminer build installed, put a book in the input and type `@neoveinminer`. Try `neoveinminer:vein_mine` for the specific enchantment. If it appears on the book but not on a tool, check the tool's support for Vein Mine.
+
+[Extra levels](modpack-configuration.md#prices-and-levels) raise the level stored on the item. Each mod controls how the level affects gameplay. The tested NeoVeinminer build reaches its 64-block limit at V. A higher stored level may give the same result.
+
+## Other mods and datapacks
+
+Starforge reads the server's loaded enchantments and the [offered tag](ENCHANTMENTS.md). For gear it also checks the item's supported enchantments. Modded compatibility rules and conflicts still apply. Anvils, loot, vanilla enchanting and other mods' menus keep their own level limits and costs.
+
+[KubeJS setup and dependencies](KUBEJS.md#availability) · [Troubleshooting](guides/testing.md)

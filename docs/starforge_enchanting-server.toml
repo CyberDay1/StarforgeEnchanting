@@ -1,0 +1,23 @@
+# Optional modpack example. Install in the server or instance config folder.
+# This example enables two extra levels. Starforge ships with extraLevels = 0.
+[pricing]
+xpPerLevel = 160
+diamondsPerLevel = 1
+
+[overenchanting]
+extraLevels = 2
+extraLevelMultiplier = 2.0
+
+# Each unlock rule automatically locks its target. No integration is required.
+# The switches and lockedEnchantments also allow an integration to manage locks.
+[access]
+requireEnchantingAccess = false
+requireOverenchantingAccess = false
+lockedEnchantments = []
+unlockRules = []
+# To enable progression, replace the empty unlockRules line with your rules.
+# unlockRules = [
+#     "enchanting any advancement:minecraft:story/enter_the_nether tag:pack.enchanting",
+#     "neoveinminer:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
+#     "overenchanting any advancement:minecraft:end/kill_dragon"
+# ]
