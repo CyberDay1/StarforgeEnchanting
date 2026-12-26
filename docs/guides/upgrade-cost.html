@@ -1,0 +1,41 @@
+---
+title: Upgrade calculator
+parent: Guides
+nav_order: 4
+description: Calculate the XP points and diamonds needed to upgrade an enchantment, including extra levels.
+---
+
+<h1>Upgrade calculator</h1>
+<p>Enter the levels for one enchantment. Start at 0 for a new enchantment. Use the normal limit from your game, including any changes made by mods or datapacks.</p>
+
+<form id="upgrade" hidden>
+  <div class="cost-fields">
+    <label>Current level<input id="current" name="current" type="number" min="0" max="254" value="3" required></label>
+    <label>Target level<input id="target" name="target" type="number" min="1" max="255" value="5" required></label>
+    <label>Normal limit<input id="limit" name="limit" type="number" min="1" max="255" value="5" required></label>
+  </div>
+  <output for="current target limit xp diamonds extra multiplier" aria-live="polite" aria-atomic="true">
+    <span class="forge-price"><span class="xp"></span><span class="diamond"></span></span>
+    <span id="breakdown"></span>
+  </output>
+  <details>
+    <summary>Server prices and extra levels</summary>
+    <div class="cost-fields">
+      <label>XP per level<input id="xp" name="xp" type="number" min="0" max="1000000" value="160" required></label>
+      <label>Diamonds per level<input id="diamonds" name="diamonds" type="number" min="0" max="65535" value="1" required></label>
+      <label>Extra levels allowed<input id="extra" name="extra" type="number" min="0" max="254" value="0" required></label>
+      <label>Extra level multiplier<input id="multiplier" name="multiplier" type="number" min="1" max="100" step="any" value="2" required></label>
+    </div>
+  </details>
+  <div class="forge-actions">
+    <button type="button" class="btn btn-primary" id="try-extra">Try extra levels</button>
+    <button type="reset" class="btn">Reset</button>
+  </div>
+</form>
+<noscript><p>Enable JavaScript to change prices and levels in this calculator.</p></noscript>
+
+<h2>How the price works</h2>
+<p>Going from Efficiency III to V adds two levels. At the default price of 160 XP points and one diamond per level, you pay <strong>320 XP points and two diamonds</strong>.</p>
+<p>Try extra levels to see a pack that charges 37 XP and three diamonds per level. Above level V, the pack multiplies each price by 1.5 and rounds it up. That makes each extra level cost 56 XP and five diamonds. Upgrading III to VII costs <strong>186 XP and 16 diamonds</strong>.</p>
+<p>The table spends <a href="{{ '/guides/getting-started.html' | relative_url }}#shared-diamonds">shared diamonds</a> first. Changing the calculator only affects this page. To change prices in the game, edit the <a href="{{ '/modpack-configuration.html' | relative_url }}#prices-and-levels">server settings</a>.</p>
+<script src="{{ '/assets/upgrade.js' | relative_url }}" defer></script>

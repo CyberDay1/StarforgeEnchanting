@@ -29,6 +29,8 @@ Starforge starts from each enchantment's loaded maximum, including changes made 
 
 ## What an upgrade costs
 
+Use the [upgrade calculator](guides/upgrade-cost.html) to try your settings before changing the server config.
+
 Only newly added levels cost anything. Each level **above** the loaded maximum costs the base price times the multiplier. Starforge rounds XP and diamonds up separately for each such level. Buying several levels together costs the same as buying them individually.
 
 For an enchantment with a normal cap of V, a base price of 37 XP and 3 diamonds, and a multiplier of 1.5, each extra level costs 56 XP and 5 diamonds. Upgrading III to VII costs two normal and two extra levels, or **186 XP and 16 diamonds**.

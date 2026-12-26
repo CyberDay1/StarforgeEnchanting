@@ -8,9 +8,15 @@ nav_order: 2
 
 ## Choose the right build
 
-Match the Minecraft version suffix on the Starforge jar to your game. The NeoForge versions below come from Starforge's five build targets. Choose a loader for your exact Minecraft version that also works with the rest of your pack.
+Use the same Starforge JAR on the server and every client. Two builds cover more than one Minecraft version.
 
-| Minecraft | Java | NeoForge minimum declared | Built with | KubeJS plugin |
+- For Minecraft **26.1, 26.1.1 or 26.1.2**, use the JAR ending in `+26.1.2.jar`.
+- For Minecraft **26.4 or 26.4.1**, use the JAR ending in `+26.4.1.jar`.
+- For **1.21.1, 26.2 or 26.3**, match the version after `+` exactly.
+
+The table lists the five build targets. Choose a NeoForge loader for your exact Minecraft version that also works with the rest of your pack.
+
+| Build target | Java | NeoForge minimum declared | Built with | KubeJS plugin |
 |---|---|---|---|---|
 | 1.21.1 | 21 | `21.1.200` | `21.1.268` | Yes |
 | 26.1.2 | 25 | `26.1.0.19-beta` | `26.1.2.130` | Yes |

@@ -10,4 +10,5 @@ has_toc: false
 - [Start here](START_HERE.md) to find the right instructions for your role.
 - [Install Starforge](COMPATIBILITY.md) on a client or server.
 - [Craft the table and enchant a book](guides/getting-started.md).
+- [Calculate an upgrade](guides/upgrade-cost.html) with default or custom prices.
 - [Test your pack](guides/testing.md) and diagnose missing enchantments, locks or unexpected prices.

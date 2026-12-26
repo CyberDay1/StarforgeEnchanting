@@ -205,6 +205,44 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
 .forge-price .xp::before, .forge-price .diamond::before { content: ""; width: 16px; height: 16px; background-size: 1024px 512px; }
 .forge-price .xp::before { background-position: -32px -456px; }
 .forge-price .diamond::before { background-position: -48px -456px; }
+
+#upgrade {
+  background: var(--slot);
+  border: 2px solid var(--edge);
+  padding: clamp(.85rem, 3vw, 1.5rem);
+}
+.cost-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.cost-fields label { color: var(--muted); font-size: .95rem; }
+.cost-fields input {
+  display: block;
+  background: var(--canvas);
+  color: var(--title);
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  font: 1.625rem/1.15 var(--pixel);
+  width: 100%;
+  margin-top: .3rem;
+  padding: .4rem .65rem;
+}
+#upgrade output { display: block; margin: 1.1rem 0; }
+#upgrade .forge-price { color: var(--mint); font: 1.75rem/1.1 var(--pixel); gap: .5rem 1.75rem; }
+#upgrade .forge-price[hidden] { display: none; }
+#breakdown { display: block; margin-top: .45rem; font-size: .92rem; }
+#upgrade details { border-top: 1px solid var(--edge); padding: .85rem 0 1.25rem; }
+#upgrade summary { cursor: pointer; color: var(--mint); }
+#upgrade details .cost-fields { margin-top: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#upgrade .forge-actions { justify-content: flex-start; }
+#upgrade :is(input, summary):focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+@media (max-width: 32rem) {
+  .cost-fields { gap: .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #upgrade > .cost-fields label:last-child { grid-column: 1 / -1; }
+  #upgrade .forge-price { font-size: 1.5rem; padding: .8rem; }
+}
 @media (min-width: 50rem) {
   .site-nav .nav-list .nav-list-item > .nav-list { display: block; padding-left: .85rem; }
   .site-nav .nav-list-expander { display: none; }

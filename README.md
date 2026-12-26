@@ -4,7 +4,7 @@ Choose an enchantment and its level, see the full price, then pay with XP and di
 
 **NeoForge** · Minecraft **1.21.1**, **26.1.2**, **26.2**, **26.3** and **26.4.1** · Install on the server and each client.
 
-[Start here](docs/START_HERE.md) · [First enchantment](docs/guides/getting-started.md) · [Pack configuration](docs/modpack-configuration.md) · [Build from source](DEVELOPMENT.md)
+[Starforge guide](https://cyberday1.github.io/StarforgeEnchanting/) · [First enchantment](docs/guides/getting-started.md) · [Upgrade calculator](https://cyberday1.github.io/StarforgeEnchanting/guides/upgrade-cost.html) · [Pack configuration](docs/modpack-configuration.md) · [Build from source](DEVELOPMENT.md)
 
 ![Starforge Enchanting Table with three floating stars in a library](docs/assets/images/starforge-table.png)
 

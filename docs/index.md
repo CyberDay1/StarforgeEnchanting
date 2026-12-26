@@ -30,6 +30,8 @@ permalink: /
 
 Going from Efficiency III to V adds two levels, so the default price is **320 XP points and two diamonds**. The preview shows the exact charge before you click **Enchant**.
 
+[Calculate an upgrade](guides/upgrade-cost.html) with your server's prices and level limits.
+
 ![A book with Vein Mine V selected. The table shows 800 XP points and five diamonds.](assets/images/vein-mine.png)
 
 This example uses [NeoVeinminer](COMPATIBILITY.md#neoveinminer). To try the table with just Starforge, start with [Protection on a book](guides/getting-started.md#enchant-a-book).
