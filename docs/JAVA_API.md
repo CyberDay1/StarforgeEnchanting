@@ -26,7 +26,7 @@ to `build.gradle.kts`. Change the filename to match the build you use.
 
 ```kotlin
 dependencies {
-    compileOnly(files("libs/starforge_enchanting-neoforge-0.0.1+1.21.1.jar"))
+    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.0+1.21.1.jar"))
 }
 ```
 

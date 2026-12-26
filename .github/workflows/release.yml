@@ -1,0 +1,179 @@
+name: Build and release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Preview, publish a release, or recover one destination
+        type: choice
+        options: [preview, release, github, curseforge, modrinth]
+        default: preview
+        required: true
+      tag:
+        description: Existing release tag (vX.Y.Z). Leave blank to preview the current branch.
+        type: string
+      minecraft:
+        description: JAR to upload during CurseForge or Modrinth recovery
+        type: choice
+        options: [automatic, '1.21.1', '26.1.2', '26.2', '26.3', '26.4.1', all]
+        default: automatic
+      changelog:
+        description: Optional Markdown override for a new GitHub release
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: starforge-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      tag_object: ${{ steps.plan.outputs.tag_object }}
+      github: ${{ steps.plan.outputs.github }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test release checks
+        run: python3 -B -m unittest discover -s .github/scripts
+
+      - name: Check the release tag and select destinations
+        id: plan
+        env:
+          OPERATION: ${{ inputs.operation || (github.event_name == 'push' && github.ref_type == 'tag' && 'release' || 'preview') }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+          MINECRAFT: ${{ inputs.minecraft }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+        run: python3 .github/scripts/release.py plan
+
+      - name: Set up JDKs 21 and 25
+        if: steps.plan.outputs.recovery == 'false'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+          cache: gradle
+
+      - name: Build, run headless GameTests and verify the five JARs
+        if: steps.plan.outputs.recovery == 'false'
+        run: |
+          ./gradlew --no-parallel --max-workers=2 chiseledBuild check runGameTestServer
+          python3 .github/scripts/release.py stage
+
+      - name: Recover the original JARs and notes from GitHub
+        if: steps.plan.outputs.recovery == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          mkdir -p build/release
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body,isDraft \
+            | jq -er 'select(.isDraft == false) | .body | select(length > 0)' > build/release/CHANGELOG.md
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p '*.jar' -D build/original
+          python3 .github/scripts/release.py stage --source build/original
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: starforge-${{ steps.plan.outputs.tag }}
+          path: |
+            build/release/*.jar
+            build/release/CHANGELOG.md
+          if-no-files-found: error
+
+  github-release:
+    needs: build
+    if: >-
+      needs.build.outputs.github == 'true' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.operation == 'release' || inputs.operation == 'github')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: starforge-${{ needs.build.outputs.tag }}
+          path: release
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          TAG_OBJECT: ${{ needs.build.outputs.tag_object }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
+          if [[ "$current" != "$TAG_OBJECT" ]]; then
+            echo "::error::The release tag changed during the build."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Starforge Enchanting $TAG" --notes-file release/CHANGELOG.md release/*.jar
+
+  publish:
+    needs: [build, github-release]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.matrix != '' &&
+      ((needs.github-release.result == 'success' &&
+        ((github.event_name == 'push' && github.ref_type == 'tag') ||
+         (github.event_name == 'workflow_dispatch' && inputs.operation == 'release'))) ||
+       (github.event_name == 'workflow_dispatch' && (inputs.operation == 'curseforge' || inputs.operation == 'modrinth')))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
+    name: ${{ matrix.platform }} / ${{ matrix.mc }}
+    steps:
+      - name: Check the selected destination
+        env:
+          TOKEN: ${{ matrix.platform == 'curseforge' && secrets.CURSEFORGE_TOKEN || matrix.platform == 'modrinth' && secrets.MODRINTH_TOKEN || '' }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "::error::Check the platform first. Use manual recovery for missing uploads."
+            exit 1
+          fi
+          if [[ -z "$TOKEN" ]]; then
+            echo "::error::Missing publishing token for this destination."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: starforge-${{ needs.build.outputs.tag }}
+          path: release
+
+      - name: Publish one NeoForge JAR
+        uses: Kir-Antipov/mc-publish@c23376546a97f5ba7984e94445da359459b14419
+        with:
+          curseforge-id: ${{ matrix.platform == 'curseforge' && vars.CURSEFORGE_PROJECT_ID || '' }}
+          curseforge-token: ${{ matrix.platform == 'curseforge' && secrets.CURSEFORGE_TOKEN || '' }}
+          modrinth-id: ${{ matrix.platform == 'modrinth' && vars.MODRINTH_PROJECT_ID || '' }}
+          modrinth-token: ${{ matrix.platform == 'modrinth' && secrets.MODRINTH_TOKEN || '' }}
+          files: release/${{ matrix.file }}
+          name: Starforge Enchanting ${{ needs.build.outputs.tag }} (MC ${{ matrix.mc }})
+          version: ${{ needs.build.outputs.tag }}+${{ matrix.line }}
+          version-type: ${{ matrix.channel }}
+          changelog-file: release/CHANGELOG.md
+          loaders: neoforge
+          game-versions: ${{ matrix.games }}
+          java: ${{ matrix.java }}
+          retry-attempts: 1
+          fail-mode: fail

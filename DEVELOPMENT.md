@@ -74,6 +74,48 @@ The three Starforge cases cover rule validation, either condition unlocking the 
 
 For the optional script integration on 1.21.1 and 26.1.2, see the [KubeJS guide](docs/KUBEJS.md).
 
+## Publishing
+
+The [Build and release workflow](.github/workflows/release.yml) builds all five NeoForge JARs from one commit. Pull requests, pushes to `master` and manual **preview** runs build and test the mod without publishing. Download the `starforge-vX.Y.Z` artifact to inspect the files.
+
+### Preview locally
+
+Use a clean checkout with JDKs 21 and 25 and Python 3.11 or newer. On Windows, substitute `py -3` for `python3`.
+
+```bash
+python3 -B -m unittest discover -s .github/scripts
+python3 .github/scripts/release.py plan
+./gradlew --no-parallel --max-workers=2 chiseledBuild check runGameTestServer
+python3 .github/scripts/release.py stage
+```
+
+The [release script](.github/scripts/release.py) checks the JARs and copies them into `build/release/`. The 26.1.2 JAR covers 26.1, 26.1.1 and 26.1.2. The 26.4.1 JAR covers 26.4 and 26.4.1. Builds using a beta NeoForge version publish as beta on the mod platforms.
+
+### Configure destinations
+
+In the Starforge GitHub repository, open **Settings → Secrets and variables → Actions**. Add each project ID under **Variables** and its upload token under **Secrets**. Use the project IDs for Starforge Enchanting.
+
+| Destination | Repository variable | Repository secret |
+|---|---|---|
+| CurseForge | `CURSEFORGE_PROJECT_ID` | `CURSEFORGE_TOKEN` |
+| Modrinth | `MODRINTH_PROJECT_ID` | `MODRINTH_TOKEN` |
+
+Leaving a project ID unset skips that destination. GitHub Releases uses the workflow's built-in token. The repository can stay private while configured mod platforms receive public uploads.
+
+The five `v1.0.0` JARs were submitted manually to CurseForge. The workflow skips CurseForge for that tag and blocks duplicate recovery uploads. Later versions use both configured platforms.
+
+### Publish a version
+
+1. Set `mod_version` in [gradle.properties](gradle.properties), review the release notes and verify the preview for the intended commit.
+2. Create one annotated tag on that commit. Replace `vX.Y.Z` with the matching version and supply the approved Markdown file. Use `git tag -a vX.Y.Z --cleanup=verbatim -F notes.md` to preserve headings. Check the text with `git tag -l vX.Y.Z --format="%(contents)"`.
+3. **Pushing that tag starts publication.** Push only the approved tag with `git push origin refs/tags/vX.Y.Z`. The workflow checks the tag and version, runs the headless tests and creates one GitHub release with five JARs. It then publishes each JAR once per configured platform.
+
+### Recover a missing upload
+
+Check the destination first. A failed run can still leave a published file. In **Actions → Build and release → Run workflow**, enter the existing tag and choose `curseforge` or `modrinth`. Select the missing JAR by its Minecraft suffix. Choose `all` only if all five are missing on that platform. Recovery reuses the GitHub release files and notes.
+
+If no GitHub release exists, use `github` to create only that release or `release` to include all configured platforms. Both require an existing tag. The optional changelog field replaces the tag text for a new release. A lightweight tag requires explicit notes.
+
 ## Preview the documentation
 
 The [guides](docs/START_HERE.md) use Jekyll and Just the Docs. With Ruby and Bundler available, run these commands from the repository root.
