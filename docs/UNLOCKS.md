@@ -6,7 +6,7 @@ nav_order: 2
 
 # Unlocks with advancements and player tags
 
-All five versions support [this ready-to-use config](advancements-and-tags/starforge_enchanting-server.toml) without KubeJS or a custom mod. In an existing pack, replace only the `unlockRules` list in `[access]` and keep your prices. To allow extra levels, set `extraLevels` above zero under `[overenchanting]`.
+All five versions support [this ready-to-use config](advancements-and-tags/starforge_enchanting-server.toml) without KubeJS or a custom mod. In an existing pack, merge new rules into `unlockRules` under `[access]`. Keep unrelated rules and combine conditions for the same target on one line. To allow extra levels, set `extraLevels` above zero under `[overenchanting]`.
 
 ```toml
 [access]
@@ -46,7 +46,7 @@ To revoke a grant, use `/tag @s remove pack.miner` or `/advancement revoke @s on
 
 ## Check a rule
 
-Use one rule per target. A malformed rule string or duplicate target blocks Starforge purchases until corrected. The server log identifies the entry. Set `unlockRules = []` to remove the built-in rules. Existing integration locks remain in effect.
+Use one rule per target. Invalid lock IDs, malformed rules, duplicate rule targets and incorrect setting types in `[access]` block Starforge purchases until corrected. The server log identifies the setting or entry. Set `unlockRules = []` to remove the built-in rules. Existing integration locks remain in effect.
 
 - Use lowercase namespaced IDs, including the namespace for vanilla advancements. Check the advancement ID with command completion in `/advancement grant @s only`.
 - Use the exact player tag. A quest can award `pack.miner` with a command. An item tag such as `#minecraft:pickaxes` does not grant player progress.

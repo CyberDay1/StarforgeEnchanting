@@ -14,8 +14,10 @@
   --text: #e7dff4;
   --title: #fff7ff;
   --muted: #c8b6df;
-  --mint: #a8f5e8;
-  --selection: #583680;
+  --accent: #a8f5e8;
+  --mint: var(--accent);
+  --selection: var(--primary, #583680);
+  --control-edge: #8d70ac;
   --ink: #fff;
   --sheet: url("images/table-ui.png");
   --pixel: "Jersey 10", monospace;
@@ -31,13 +33,15 @@ html[data-theme="light"] {
   --title: #281838;
   --muted: #5c4974;
   --mint: #00665b;
-  --selection: #634290;
+  --selection: var(--primary, #634290);
+  --control-edge: #8c709e;
 }
 
-[data-palette="protan"] { --mint: #8dcbff; --selection: #23568c; }
-[data-palette="deutan"] { --mint: #ffce78; --selection: #765111; }
-[data-palette="tritan"] { --mint: #ffb6c7; --selection: #853853; }
-[data-palette="mono"] { --mint: #fff; --selection: #555; filter: grayscale(1); }
+/* The hero and selected rows stay dark in both themes. */
+[data-palette="protan"] { --accent: #8dcbff; --primary: #23568c; }
+[data-palette="deutan"] { --accent: #ffce78; --primary: #765111; }
+[data-palette="tritan"] { --accent: #ffb6c7; --primary: #853853; }
+[data-palette="mono"] { --accent: #fff; --primary: #555; filter: grayscale(1); }
 [data-theme="light"][data-palette="protan"] { --mint: #154f81; }
 [data-theme="light"][data-palette="deutan"] { --mint: #794b0d; }
 [data-theme="light"][data-palette="tritan"] { --mint: #9a1749; }
@@ -84,6 +88,8 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
 .main-content div.highlighter-rouge > .highlight { padding: 1rem; }
 [data-theme="light"] .highlight span, .breadcrumb-nav-list-item:not(:last-child)::after,
 .breadcrumb-nav, .site-footer, .main-content footer, .main-content li::marker { color: var(--muted); }
+/* Just the Docs sets an important fixed gray on the footer credit. */
+.main-content footer .text-grey-dk-100 { color: var(--muted) !important; }
 .main-content .table-wrapper { border-radius: 0; box-shadow: none; }
 .main-content table { background: var(--slot); }
 .main-content :is(th,td) { background: transparent; border-color: var(--edge); padding: .7rem .9rem; line-height: 1.45; text-align: left; font-size: .92rem !important; overflow-wrap: normal; }
@@ -111,7 +117,8 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
 .side-bar .site-nav .nav-list .nav-list-item .nav-list-link.active {
   color: var(--ink);
   background: var(--selection);
-  box-shadow: inset 3px 0 0 var(--mint), inset 0 1px #ffffff30, inset 0 -1px #080610;
+  outline-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 1px #ffffff30, inset 0 -1px #080610;
 }
 .site-nav > .nav-list > .nav-list-item + .nav-list-item { margin-top: .5rem; }
 .site-nav > .nav-list > .nav-list-item > .nav-list-link { font-weight: 650; }
@@ -132,7 +139,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
   background: var(--panel);
   color: var(--text);
   padding: .36rem .5rem;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 2px;
 }
 .display-settings button { margin-right: .4rem; }
@@ -140,6 +147,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
 
 /* Title panel. The ornaments are the two banners and the empty-input star. */
 .forge-hero {
+  --mint: var(--accent);
   position: relative;
   isolation: isolate;
   text-align: center;
@@ -198,8 +206,8 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
   box-shadow: 0 0 0 2px #0a0613, inset 0 2px #af97c8, inset 0 -3px #251637;
   text-shadow: 0 2px #1e1033;
 }
-.forge-actions .btn-primary { background: #7445ad; box-shadow: 0 0 0 2px #0a0613, inset 0 2px #c9a3ff, inset 0 -3px #412365; }
-.main-content .forge-actions .btn:hover, .forge-actions .btn:focus-visible { color: #fff; outline: 2px solid #a8f5e8; outline-offset: 1px; }
+.forge-actions .btn-primary { background: var(--primary, #7445ad); box-shadow: 0 0 0 2px #0a0613, inset 0 2px #ffffff66, inset 0 -3px #00000066; }
+.main-content .forge-actions .btn:hover, .forge-actions .btn:focus-visible { color: #fff; outline: 2px solid var(--mint); outline-offset: 3px; }
 .forge-price { background: var(--panel); padding: .7rem 1rem; border: 1px solid var(--edge); justify-content: flex-start; align-items: center; }
 .forge-price span { display: inline-flex; align-items: center; gap: .5rem; }
 .forge-price .xp::before, .forge-price .diamond::before { content: ""; width: 16px; height: 16px; background-size: 1024px 512px; }
@@ -222,7 +230,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, .search-input:focus
   display: block;
   background: var(--canvas);
   color: var(--title);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 0;
   font: 1.625rem/1.15 var(--pixel);
   width: 100%;

@@ -6,10 +6,13 @@ package com.cyberday1.starforge.test.neoforge;
 import com.cyberday1.starforge.test.neoforge.legacy.NeoForgeGameTests;
 //?}
 import com.cyberday1.starforge.test.StarforgeTests;
+import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
@@ -32,6 +35,32 @@ public final class StarforgeTestMod {
         @Override
         public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
             return false;
+        }
+    });
+    public static final DeferredItem<Item> HOOK = ITEMS.registerItem("hook", props -> new Item(props) {
+        @Override
+        public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
+            return enchantment.is(Enchantments.EFFICIENCY);
+        }
+
+        @Override
+        public ItemStack applyEnchantments(ItemStack stack, List<EnchantmentInstance> enchantments) {
+            // Mutate the argument even on refusal to check that the live input stays untouched.
+            super.applyEnchantments(stack, enchantments);
+            //? if >=26 {
+            /*var efficiency = enchantments.getFirst().enchantment();
+            *///?} else {
+            var efficiency = enchantments.getFirst().enchantment;
+            //?}
+            return switch (stack.getEnchantments().getLevel(efficiency)) {
+                case 2 -> ItemStack.EMPTY;
+                case 3 -> {
+                    stack.enchant(efficiency, 4);
+                    yield stack;
+                }
+                case 4 -> stack.copyWithCount(2);
+                default -> stack.transmuteCopy(Items.DIAMOND_PICKAXE);
+            };
         }
     });
 

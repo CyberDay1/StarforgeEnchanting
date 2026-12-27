@@ -86,6 +86,15 @@ public final class Mc {
         //?}
     }
 
+    /** Match the inventory copied by ServerPlayer.restoreFrom on respawn. */
+    public static boolean keepsInventoryOnDeath(ServerPlayer player) {
+        //? if >=26 {
+        /*return player.isSpectator() || player.level().getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
+        *///?} else {
+        return player.isSpectator() || player.level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_KEEPINVENTORY);
+        //?}
+    }
+
     /** The table menu does not mirror the offhand, so send that slot directly to its owner. */
     public static void syncOffhand(ServerPlayer player) {
         //? if >=26 {

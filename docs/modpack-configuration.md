@@ -8,11 +8,13 @@ nav_order: 1
 
 ## Which file to edit
 
-Install matching Starforge builds on the server and clients. The menu uses network protocol 4. In singleplayer, the integrated server reads the instance configuration.
+Install matching Starforge builds on the server and clients. Version 1.0.1 uses network protocol 5. In singleplayer, the integrated server reads the instance configuration.
 
 Start the game or server once to generate `config/starforge_enchanting-server.toml`. Edit it while the server is stopped, then restart. For a pack that wants two extra levels, use the [example TOML](starforge_enchanting-server.toml). The shipped defaults keep normal enchantment limits and require no unlocks.
 
 NeoForge also supports a world-specific file of the same name. Use the world's `serverconfig/` folder on 1.21.1, 26.1.2 and 26.2, or `syncedconfig/` on 26.3 and 26.4.1. A world override takes precedence over the instance file.
+
+Use one pair of brackets for each section header, such as `[pricing]`, `[overenchanting]` or `[access]`. Missing sections receive defaults. If you accidentally write `[[access]]` or `access = false`, Starforge leaves the file intact and blocks purchases until you fix the section. Check the server log for the affected header.
 
 ## Prices and levels
 
@@ -25,7 +27,13 @@ NeoForge also supports a world-specific file of the same name. Use the world's `
 
 The global price applies to every enchantment. Zero disables that currency. Setting both prices to zero makes purchases free. Creative players skip payment and still need access. The table spends stored diamonds first, then the buyer's inventory and offhand.
 
+Use whole numbers for both prices and the number of extra levels. Only the multiplier accepts fractions. Invalid values disable purchases. Look for `Starforge purchases disabled` in the server log, correct the named setting and reopen the table after the configuration reloads.
+
 Starforge starts from each enchantment's loaded maximum, including changes made by mods and datapacks. Extra levels apply to every offered enchantment, up to the item storage limit of 255. Existing higher levels remain on the item. Item compatibility, conflicts and the `starforge_enchanting:offered` tag still apply.
+
+Test high levels on the intended equipment. Vanilla anvils can cap an enchantment transferred from a book, and some effects stop scaling. Piercing can fail above level 127. With vanilla fishing, fish never bite at Lure VI or higher.
+
+Check that players can afford at least one level at a time. Under standard stack limits, 36 inventory slots, the offhand and the table together hold at most 2,432 diamonds. Starforge skips armor slots, even if a mod lets players equip diamonds there.
 
 ## What an upgrade costs
 

@@ -98,10 +98,19 @@ record Gfx(GuiGraphics g, Font font) {
         text(s, middle - font.width(s) / 2, y, argb, shadow);
     }
 
-    /** Wrapped lines, 10 apart. */
-    void wrapped(Component c, int x, int y, int w, int argb) {
-        for (FormattedCharSequence line : font.split(c, w)) {
-            text(line, x, y, argb);
+    /** Keep long translations and modded names inside the panel. */
+    void wrapped(Component c, int x, int y, int w, int height, int argb) {
+        wrapped(font.split(c, w), x, y, height / 10, argb, false);
+    }
+
+    void wrapped(List<FormattedCharSequence> lines, int x, int y, int rows, int argb, boolean centered) {
+        for (int i = 0; i < lines.size() && i < rows; i++) {
+            if (i == rows - 1 && lines.size() > rows) {
+                text("...", centered ? x - font.width("...") / 2 : x, y, argb);
+                break;
+            }
+            var line = lines.get(i);
+            text(line, centered ? x - font.width(line) / 2 : x, y, argb);
             y += 10;
         }
     }

@@ -16,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
+import org.jetbrains.annotations.Nullable;
 
 final class GameTestSupport {
     private GameTestSupport() {}
@@ -65,9 +67,35 @@ final class GameTestSupport {
 
     /** A real survival ServerPlayer; GameTestHelper's mock is creative. */
     static ServerPlayer survivalPlayer(GameTestHelper h) {
+        return survivalPlayer(h, null);
+    }
+
+    /** Take a player save without closing the menu. Leave the test login's fresh identity intact. */
+    static CompoundTag snapshot(ServerPlayer p) {
+        //? if >=26 {
+        /*var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+            net.minecraft.util.ProblemReporter.DISCARDING, p.registryAccess());
+        p.saveWithoutId(output);
+        CompoundTag tag = output.buildResult();
+        *///?} else {
+        CompoundTag tag = p.saveWithoutId(new CompoundTag());
+        //?}
+        tag.remove("UUID");
+        return tag;
+    }
+
+    static ServerPlayer survivalPlayer(GameTestHelper h, @Nullable CompoundTag saved) {
         ServerLevel level = h.getLevel();
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "starforge-test"), false);
         ServerPlayer p = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        if (saved != null) {
+            //? if >=26 {
+            /*p.load(net.minecraft.world.level.storage.TagValueInput.create(
+                net.minecraft.util.ProblemReporter.DISCARDING, p.registryAccess(), saved));
+            *///?} else {
+            p.load(saved);
+            //?}
+        }
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         var players = level.getServer().getPlayerList();
         EmbeddedChannel channel = new EmbeddedChannel(connection);
@@ -217,7 +245,8 @@ final class GameTestSupport {
         Holder<Enchantment> offer = holder(h, ench);
         // Hostile requests deliberately bypass the range the screen would quote.
         int shared = from >= 0 && to > from && to <= m.maxLevel(offer) ? m.fromTable(m.quote(offer, from, to)) : 0;
-        return new BuyPayload(m.containerId, Rules.id(offer), from, to, m.inputRevision(), shared);
+        return new BuyPayload(m.containerId, Rules.id(offer), from, to, m.inputRevision(),
+            new BuyPayload.Payment(shared, p.hasInfiniteMaterials()));
     }
 
     static void ask(GameTestHelper h, ServerPlayer p, ResourceKey<Enchantment> ench, int from, int to) {

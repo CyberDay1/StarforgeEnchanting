@@ -26,7 +26,7 @@ to `build.gradle.kts`. Change the filename to match the build you use.
 
 ```kotlin
 dependencies {
-    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.0+1.21.1.jar"))
+    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.1+1.21.1.jar"))
 }
 ```
 
@@ -71,8 +71,10 @@ bus. A Java listener or KubeJS script can also grant it. A later listener
 cannot revoke a grant. If a quest and a permission must both be present,
 check both in the same listener and keep other grants off that gate.
 
-Starforge builds a preview when the player opens the menu. It can check
-every individually locked ID at this point, even before an item is present.
+Starforge builds a preview when the player opens the menu. It checks
+individually locked IDs only for enchantments registered on the server.
+Registered enchantments can trigger a preview event even if the table
+doesn't offer them or the input slot is empty.
 Before payment, the server checks the relevant gates again. A failed
 general check can stop the remaining checks.
 

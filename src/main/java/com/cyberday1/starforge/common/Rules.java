@@ -5,11 +5,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,12 +23,17 @@ import org.jetbrains.annotations.Nullable;
 /** What the table offers, refuses and charges. The screen shows it, the server decides by it. */
 public final class Rules {
     public static final TagKey<Enchantment> OFFERED = Mc.tag(Registries.ENCHANTMENT, "offered");
+    // The inventory container also exposes armor slots, where packs can equip cosmetic diamonds.
+    private static final int[] PAYMENT_SLOTS = IntStream.concat(
+        IntStream.range(0, Inventory.INVENTORY_SIZE), IntStream.of(Inventory.SLOT_OFFHAND)).toArray();
 
     private Rules() {}
 
     private static Stream<Holder<Enchantment>> tagged(Level level) {
         return level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(OFFERED)
-            .stream().flatMap(tag -> tag.stream());
+            .stream().flatMap(tag -> tag.stream())
+            // A datapack can supply a longer id than the purchase packet can carry.
+            .filter(ench -> id(ench).length() <= TableAccess.MAX_ID_LENGTH);
     }
 
     static boolean acceptsInput(Level level, ItemStack stack) {
@@ -68,7 +75,7 @@ public final class Rules {
         return level <= 10 ? Component.translatable("enchantment.level." + level) : Component.literal(String.valueOf(level));
     }
 
-    static boolean isBook(ItemStack stack) {
+    public static boolean isBook(ItemStack stack) {
         return stack.is(Items.BOOK) || stack.is(Items.ENCHANTED_BOOK);
     }
 
@@ -103,18 +110,12 @@ public final class Rules {
         return levelOn(stack, ench) >= maximum ? Component.translatable("starforge_enchanting.max_level") : null;
     }
 
-    /** {@code stack} with the enchantment; empty if the item refuses it. */
-    static ItemStack enchanted(ItemStack stack, Holder<Enchantment> ench, int level) {
-        ItemStack out = stack.is(Items.BOOK) ? stack.transmuteCopy(Items.ENCHANTED_BOOK, 1) : stack.copy();
-        EnchantmentHelper.updateEnchantments(out, m -> m.set(ench, level));
-        return levelOn(out, ench) == level ? out : ItemStack.EMPTY;
-    }
-
     /** The player's own diamond count, including the offhand and excluding the table. */
     public static int diamonds(Player player) {
+        Inventory inventory = player.getInventory();
         int n = 0;
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack s = player.getInventory().getItem(i);
+        for (int slot : PAYMENT_SLOTS) {
+            ItemStack s = inventory.getItem(slot);
             if (s.is(Items.DIAMOND)) {
                 n += s.getCount();
             }
@@ -123,13 +124,17 @@ public final class Rules {
     }
 
     static void takeDiamonds(Player player, int amount) {
-        for (int i = 0; i < player.getInventory().getContainerSize() && amount > 0; i++) {
-            ItemStack s = player.getInventory().getItem(i);
+        Inventory inventory = player.getInventory();
+        for (int slot : PAYMENT_SLOTS) {
+            if (amount <= 0) {
+                break;
+            }
+            ItemStack s = inventory.getItem(slot);
             if (!s.is(Items.DIAMOND)) {
                 continue;
             }
             int n = Math.min(amount, s.getCount());
-            player.getInventory().removeItem(i, n);
+            inventory.removeItem(slot, n);
             amount -= n;
         }
     }

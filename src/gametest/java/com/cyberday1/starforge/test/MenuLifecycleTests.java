@@ -6,6 +6,7 @@ import static com.cyberday1.starforge.test.GameTestSupport.ask;
 import static com.cyberday1.starforge.test.GameTestSupport.at;
 import static com.cyberday1.starforge.test.GameTestSupport.clearWorld;
 import static com.cyberday1.starforge.test.GameTestSupport.click;
+import static com.cyberday1.starforge.test.GameTestSupport.deposit;
 import static com.cyberday1.starforge.test.GameTestSupport.eq;
 import static com.cyberday1.starforge.test.GameTestSupport.fund;
 import static com.cyberday1.starforge.test.GameTestSupport.insert;
@@ -15,9 +16,11 @@ import static com.cyberday1.starforge.test.GameTestSupport.level;
 import static com.cyberday1.starforge.test.GameTestSupport.menu;
 import static com.cyberday1.starforge.test.GameTestSupport.mirror;
 import static com.cyberday1.starforge.test.GameTestSupport.place;
+import static com.cyberday1.starforge.test.GameTestSupport.snapshot;
 import static com.cyberday1.starforge.test.GameTestSupport.stand;
 import static com.cyberday1.starforge.test.GameTestSupport.removePlayer;
 import static com.cyberday1.starforge.test.GameTestSupport.survivalPlayer;
+import static com.cyberday1.starforge.test.GameTestSupport.tool;
 import static com.cyberday1.starforge.test.GameTestSupport.withPlayer;
 import static com.cyberday1.starforge.test.GameTestSupport.world;
 import static com.cyberday1.starforge.test.GameTestSupport.worldItems;
@@ -28,8 +31,12 @@ import com.cyberday1.starforge.common.TableBlockEntity;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.Tuning;
 import java.util.List;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -76,12 +83,56 @@ final class MenuLifecycleTests {
         });
     }
 
+    static void inputSwap(GameTestHelper h) {
+        withPlayer(h, p -> {
+            p.setGameMode(GameType.CREATIVE);
+            place(h, p);
+            TableMenu m = menu(h, p);
+            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            var inventory = p.getInventory();
+            for (int i = 0; i < 36; i++) {
+                inventory.setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+            }
+            inventory.setItem(2, new ItemStack(Items.IRON_AXE));
+            inventory.setItem(3, new ItemStack(Items.BOOK, 64));
+            ItemStack named = new ItemStack(Items.BOOK, 4);
+            named.set(DataComponents.CUSTOM_NAME, Component.literal("Journal"));
+            inventory.setItem(40, named);
+
+            int revision = m.inputRevision();
+            for (int button : new int[] {3, 40}) {
+                click(p, INPUT, button, "SWAP");
+                h.assertTrue(m.item().is(Items.IRON_PICKAXE), "Creative swap lost the pickaxe: " + button);
+                eq(h, m.inputRevision(), revision, "blocked swap revision");
+                eq(h, inventory.getItem(3).getCount() + "/" + p.getOffhandItem().getCount(), "64/4", "blocked swap stacks");
+                eq(h, worldItems(h), 0, "blocked swap drops");
+            }
+
+            click(p, INPUT, 2, "SWAP");
+            h.assertTrue(m.item().is(Items.IRON_AXE) && inventory.getItem(2).is(Items.IRON_PICKAXE), "direct swap");
+            inventory.setItem(35, ItemStack.EMPTY);
+            click(p, INPUT, 3, "SWAP");
+            h.assertTrue(m.item().is(Items.BOOK) && inventory.getItem(35).is(Items.IRON_AXE), "swap with a free slot");
+            eq(h, inventory.getItem(3).getCount(), 63, "books after split");
+
+            // No empty slots, but the plain book fits back into the hotbar stack.
+            click(p, INPUT, 40, "SWAP");
+            h.assertTrue(ItemStack.isSameItemSameComponents(m.item(), named), "offhand swap");
+            eq(h, inventory.getItem(3).getCount() + "/" + p.getOffhandItem().getCount(), "64/3", "books after merge");
+
+            click(p, INPUT, 2, "SWAP");
+            p.setGameMode(GameType.SURVIVAL);
+            click(p, INPUT, 3, "SWAP");
+            h.assertTrue(m.item().is(Items.BOOK) && m.item().getCount() == 1, "Survival swap");
+            eq(h, inventory.getItem(3).getCount(), 63, "Survival books after split");
+            eq(h, world(h, Items.IRON_PICKAXE), 1, "Survival overflow");
+        });
+    }
+
     static void close(GameTestHelper h) {
         withPlayer(h, p -> {
             place(h, p);
-            menu(h, p);
-            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
-            p.containerMenu.setCarried(new ItemStack(Items.IRON_AXE));
+            vanishingTools(h, p);
             p.doCloseContainer();
             eq(h, inv(p, Items.IRON_PICKAXE) + "/" + inv(p, Items.IRON_AXE) + "/" + worldItems(h), "1/1/0", "returned on close");
             for (GameType mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) {
@@ -135,13 +186,73 @@ final class MenuLifecycleTests {
         ServerPlayer p = survivalPlayer(h);
         try {
             place(h, p);
-            menu(h, p);
-            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            vanishingTools(h, p);
         } finally {
             removePlayer(h, p);
         }
-        eq(h, inv(p, Items.IRON_PICKAXE) + "/" + worldItems(h), "1/0", "inventory/ground after disconnecting");
+        eq(h, inv(p, Items.IRON_PICKAXE) + "/" + inv(p, Items.IRON_AXE) + "/" + worldItems(h), "1/1/0", "returned on disconnect");
         h.succeed();
+    }
+
+    static void autosave(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            fund(p, 800, 0);
+            TableMenu m = menu(h, p);
+            deposit(h, p, 7);
+            ItemStack tool = new ItemStack(Items.IRON_PICKAXE);
+            tool.set(DataComponents.CUSTOM_NAME, Component.literal("Quarry"));
+            insert(h, p, tool);
+            ask(h, p, Enchantments.EFFICIENCY, 0, 1);
+            eq(h, level(h, m.item(), Enchantments.EFFICIENCY), 1, "purchased upgrade");
+            m.setCarried(new ItemStack(Items.DIAMOND, 3));
+            ItemStack expected = m.item().copy();
+            var open = snapshot(p);
+            eq(h, inv(p, Items.IRON_PICKAXE) + "/" + m.getCarried().getCount(), "0/3", "save disturbed the menu");
+            eq(h, m.diamonds().getCount(), 6, "shared balance");
+            p.doCloseContainer();
+
+            // Restore the last completed save, then save and log in again. Neither a
+            // subsequent login nor a normal menu close should return the stacks twice.
+            var recovered = checkLogin(h, open, expected);
+            checkLogin(h, recovered, expected);
+            checkLogin(h, snapshot(p), expected);
+            eq(h, worldItems(h), 0, "unexpected recovery drops");
+        });
+    }
+
+    private static CompoundTag checkLogin(GameTestHelper h, CompoundTag save, ItemStack expected) {
+        ServerPlayer loaded = survivalPlayer(h, save);
+        try {
+            eq(h, inv(loaded, Items.IRON_PICKAXE) + "/" + inv(loaded, Items.DIAMOND), "1/3", "saved private stacks");
+            h.assertTrue(ItemStack.matches(loaded.getInventory().getItem(0), expected), "lost name or enchantment");
+            eq(h, Experience.points(loaded), 640L, "saved XP");
+            return snapshot(loaded);
+        } finally {
+            removePlayer(h, loaded);
+        }
+    }
+
+    static void autosaveOverflow(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            TableMenu m = menu(h, p);
+            insert(h, p, new ItemStack(Items.IRON_AXE));
+            for (int i = 0; i < 36; i++) {
+                p.getInventory().setItem(i, new ItemStack(Items.BOOK, 64));
+            }
+            p.getInventory().getItem(10).shrink(2);
+            m.setCarried(new ItemStack(Items.BOOK, 5));
+            ServerPlayer loaded = survivalPlayer(h, snapshot(p));
+            try {
+                eq(h, inv(loaded, Items.BOOK), 36 * 64, "saved partial stack");
+                eq(h, inv(loaded, Items.IRON_AXE), 0, "full inventory");
+                eq(h, world(h, Items.IRON_AXE) + "/" + world(h, Items.BOOK), "1/3", "only overflow dropped on login");
+            } finally {
+                removePlayer(h, loaded);
+                p.getInventory().clearContent();
+            }
+        });
     }
 
     static void death(GameTestHelper h) {
@@ -155,6 +266,95 @@ final class MenuLifecycleTests {
             h.assertTrue(p.containerMenu == p.inventoryMenu, "menu survived death");
             eq(h, world(h, Items.IRON_PICKAXE) + "/" + world(h, Items.IRON_AXE) + "/" + inv(p, Items.IRON_PICKAXE), "1/1/0", "dropped on death");
         });
+    }
+
+    private static TableMenu vanishingTools(GameTestHelper h, ServerPlayer p) {
+        TableMenu m = menu(h, p);
+        insert(h, p, tool(h, Items.IRON_PICKAXE, Enchantments.VANISHING_CURSE, 1));
+        m.setCarried(tool(h, Items.IRON_AXE, Enchantments.VANISHING_CURSE, 1));
+        return m;
+    }
+
+    static void vanishing(GameTestHelper h) {
+        boolean previous = setKeepInventory(h, false);
+        try {
+            for (boolean keep : List.of(false, true)) {
+                setKeepInventory(h, keep);
+                ServerPlayer p = survivalPlayer(h);
+                try {
+                    place(h, p);
+                    TableMenu m = vanishingTools(h, p);
+                    int shared = m.diamonds().getCount();
+                    deposit(h, p, 3);
+                    p.getInventory().setItem(5, tool(h, Items.IRON_SHOVEL, Enchantments.VANISHING_CURSE, 1));
+                    p.setHealth(0);
+                    p.die(p.damageSources().generic());
+                    p.tick();
+                    p = h.getLevel().getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
+                    int expected = keep ? 1 : 0;
+                    eq(h, inv(p, Items.IRON_SHOVEL), expected, "vanilla inventory control");
+                    eq(h, inv(p, Items.IRON_PICKAXE), expected, "cursed input");
+                    eq(h, inv(p, Items.IRON_AXE), expected, "cursed cursor");
+                    eq(h, worldItems(h), 0, "cursed tools dropped on death");
+                    eq(h, m.diamonds().getCount(), shared + 3, "shared diamonds on death");
+                    h.assertTrue(m.item().isEmpty() && m.getCarried().isEmpty(), "old menu retained cursed tools");
+                } finally {
+                    removePlayer(h, p);
+                }
+            }
+        } finally {
+            setKeepInventory(h, previous);
+        }
+        h.succeed();
+    }
+
+    private static boolean setKeepInventory(GameTestHelper h, boolean value) {
+        var rules = h.getLevel().getGameRules();
+        //? if >=26 {
+        /*var rule = net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY;
+        boolean previous = rules.get(rule);
+        rules.set(rule, value, h.getLevel().getServer());
+        *///?} else {
+        var rule = rules.getRule(net.minecraft.world.level.GameRules.RULE_KEEPINVENTORY);
+        boolean previous = rule.get();
+        rule.set(value, h.getLevel().getServer());
+        //?}
+        return previous;
+    }
+
+    static void deathKeepInventory(GameTestHelper h) {
+        boolean previous = setKeepInventory(h, true);
+        try {
+            for (GameType mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) {
+                ServerPlayer p = survivalPlayer(h);
+                try {
+                    p.setGameMode(mode);
+                    place(h, p);
+                    TableMenu m = menu(h, p);
+                    int shared = m.diamonds().getCount();
+                    deposit(h, p, 3);
+                    insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+                    m.setCarried(new ItemStack(Items.DIAMOND, 4));
+                    p.setHealth(0);
+                    p.die(p.damageSources().generic());
+                    if (mode == GameType.SURVIVAL) {
+                        p.tick();
+                        h.assertTrue(p.containerMenu == p.inventoryMenu, "menu survived death");
+                    }
+                    // Also cover immediate respawn, where Player.remove closes the menu.
+                    p = h.getLevel().getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
+                    eq(h, inv(p, Items.IRON_PICKAXE) + "/" + inv(p, Items.DIAMOND), "1/4", mode + " inventory after respawn");
+                    h.assertTrue(m.item().isEmpty() && m.getCarried().isEmpty(), "old menu retained items");
+                    eq(h, m.diamonds().getCount(), shared + 3, "shared diamonds after respawn");
+                    eq(h, worldItems(h), 0, "unexpected keepInventory drops");
+                } finally {
+                    removePlayer(h, p);
+                }
+            }
+        } finally {
+            setKeepInventory(h, previous);
+        }
+        h.succeed();
     }
 
     static void brokenWhileOpen(GameTestHelper h) {

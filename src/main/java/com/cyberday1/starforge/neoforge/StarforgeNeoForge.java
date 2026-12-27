@@ -56,9 +56,10 @@ public final class StarforgeNeoForge {
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         MENUS.register(modBus);
+        MenuRecovery.register(modBus);
         modBus.addListener(StarforgeNeoForge::onTab);
         // Not optional: a client without the mod is turned away.
-        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("4").playToServer(BuyPayload.TYPE, BuyPayload.CODEC, (payload, context) -> {
+        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("5").playToServer(BuyPayload.TYPE, BuyPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer p) {
                 TableMenu.request(p, payload);
             }

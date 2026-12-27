@@ -18,13 +18,19 @@ import static com.cyberday1.starforge.test.GameTestSupport.tool;
 import static com.cyberday1.starforge.test.GameTestSupport.withPlayer;
 import static com.cyberday1.starforge.test.GameTestSupport.worldItems;
 
+import com.cyberday1.starforge.Starforge;
 import com.cyberday1.starforge.api.StarforgeAccessEvent;
 import com.cyberday1.starforge.common.BuyPayload;
 import com.cyberday1.starforge.common.Experience;
 import com.cyberday1.starforge.common.Pricing;
 import com.cyberday1.starforge.common.Rules;
+import com.cyberday1.starforge.common.TableAccess;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.UnlockRules;
+import com.cyberday1.starforge.neoforge.ServerConfig;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.toml.TomlParser;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +46,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.config.ModConfigs;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 final class AccessTests {
@@ -119,6 +128,35 @@ final class AccessTests {
         eq(h, worldItems(h), 0, reason + " drops");
     }
 
+    /** A pack can keep locks for optional mods that are absent from this server. */
+    static void largeUnlocks(GameTestHelper h) {
+        List<String> locked = new ArrayList<>(List.of(EFFICIENCY_ID, VEIN_MINE_ID, "minecraft:mending"));
+        for (int i = locked.size(); i < TableAccess.MAX_LOCKS - 1; i++) {
+            locked.add("absent_pack:optional_" + i);
+        }
+        UnlockRules rules = new UnlockRules(false, false, locked, List.of("minecraft:fortune all tag:pack.miner"));
+        Set<String> expected = new HashSet<>(Set.of("minecraft:mending"));
+        if (ModList.get().isLoaded("neoveinminer")) {
+            expected.add(VEIN_MINE_ID);
+        }
+        withPolicy(h, (p, grants) -> {
+            playerTag(h, p, "pack.miner", true);
+            grants.unlocked.add(EFFICIENCY_ID);
+            TableAccess preview = TableAccess.resolve(p, rules);
+            eq(h, grants.checks, expected.size() + 2, "preview checked unregistered enchantments");
+            eq(h, preview.lockedEnchantments(), expected, "registered locks in preview");
+            h.assertTrue(TableAccess.allows(p, rules, EFFICIENCY_ID, false), "live grant ignored");
+            grants.unlocked.clear();
+            playerTag(h, p, "pack.miner", false);
+            h.assertTrue(!TableAccess.allows(p, rules, EFFICIENCY_ID, false), "cached grant after revocation");
+            h.assertTrue(!TableAccess.allows(p, rules, "minecraft:fortune", false), "cached player tag");
+            h.assertTrue(!TableAccess.allows(p, rules, "absent_pack:optional_3", false), "missing ID lost its rule");
+            expected.add(EFFICIENCY_ID);
+            expected.add("minecraft:fortune");
+            eq(h, TableAccess.resolve(p, rules).lockedEnchantments(), expected, "fresh preview after revocation");
+        });
+    }
+
     static void policyAccess(GameTestHelper h) {
         withPolicy(h, (p, grants) -> {
             Holder<Enchantment> efficiency = holder(h, Enchantments.EFFICIENCY);
@@ -182,7 +220,7 @@ final class AccessTests {
             rejected(h, p, request(h, p, Enchantments.EFFICIENCY, 3, 7), "one diamond short");
             fund(p, 186, 15);
             BuyPayload upgrade = request(h, p, Enchantments.EFFICIENCY, 3, 7);
-            eq(h, upgrade.fromTable(), 1, "table contribution");
+            eq(h, upgrade.payment().fromTable(), 1, "table contribution");
             TableMenu.request(p, upgrade);
             eq(h, Rules.levelOn(m.item(), efficiency), 7, "mixed purchase");
             eq(h, Experience.points(p) + "/" + m.diamonds().getCount() + "/" + Rules.diamonds(p), "0/0/0", "exact mixed charge");
@@ -209,10 +247,11 @@ final class AccessTests {
             deposit(h, p, 2);
             eq(h, m.quote(holder(h, Enchantments.EFFICIENCY), 6, 7), new Rules.Quote(56, 5, 56, 5, false), "premium quote");
             BuyPayload pending = request(h, p, Enchantments.EFFICIENCY, 6, 7);
-            eq(h, pending.fromTable(), 2, "premium split");
+            eq(h, pending.payment().fromTable(), 2, "premium split");
             eq(h, grants.checks, opened, "access rechecked before purchase");
             grants.overenchanting = false;
             rejected(h, p, pending, "revoked overenchanting");
+            eq(h, m.rejection(), TableMenu.Rejection.SETTINGS_CHANGED, "permission change notice");
             grants.overenchanting = true;
             grants.unlocked.clear();
             rejected(h, p, pending, "revoked Efficiency");
@@ -298,7 +337,108 @@ final class AccessTests {
             }
             h.assertTrue(false, "accepted invalid unlock rule " + bad);
         }
-        h.succeed();
+        withPlayer(h, p -> invalidConfigReloads(h, p));
+    }
+
+    private static List<String> invalidSettings() {
+        List<String> settings = new ArrayList<>(List.of(
+            "[[access]]\nrequireEnchantingAccess = true",
+            "access = false",
+            "pricing = 10",
+            "overenchanting = [1, 2]",
+            "access.lockedEnchantments = ['minecraft:fortune', 'bad id']",
+            "access.lockedEnchantments = ['minecraft:fortune', 42]",
+            "access.lockedEnchantments = 'minecraft:fortune'",
+            "access.unlockRules = ['minecraft:fortune any tag:pack.magic', false]",
+            "access.unlockRules = 'enchanting any tag:pack.magic'",
+            "access.unlockRules = ['minecraft:fortune all']",
+            "access.unlockRules = ['enchanting any tag:x', 'enchanting all tag:y']",
+            "access.requireEnchantingAccess = 'yes'",
+            "access.requireOverenchantingAccess = 1",
+            "overenchanting.extraLevelMultiplier = nan"));
+        invalidIntegers(settings, "pricing.xpPerLevel", Pricing.MAX_XP);
+        invalidIntegers(settings, "pricing.diamondsPerLevel", Pricing.MAX_DIAMONDS);
+        invalidIntegers(settings, "overenchanting.extraLevels", Pricing.MAX_EXTRA);
+        return settings;
+    }
+
+    private static void invalidIntegers(List<String> settings, String key, int max) {
+        for (String value : List.of("0.5", "nan", "inf", "-1", Integer.toString(max + 1), "4294967296", "'1'")) {
+            settings.add(key + " = " + value);
+        }
+    }
+
+    private static void validPrices(GameTestHelper h, ServerPlayer p, Consumer<String> reload) {
+        reload.accept("pricing.xpPerLevel = 1000000\npricing.diamondsPerLevel = 65535\noverenchanting.extraLevels = 254\n"
+            + "access.lockedEnchantments = ['minecraft:fortune']");
+        var original = ServerConfig.policy();
+        eq(h, original.pricing(), new Pricing(Pricing.MAX_XP, Pricing.MAX_DIAMONDS, Pricing.MAX_EXTRA, 2), "upper limits");
+        reload.accept("pricing.xpPerLevel = 0\npricing.diamondsPerLevel = 0.0\noverenchanting.extraLevels = 0");
+        eq(h, ServerConfig.pricing(), new Pricing(0, 0, 0, 2), "explicit zero costs");
+        TableAccess previous = TableAccess.resolve(p, original.access());
+        h.assertTrue(previous.enchanting() && previous.locked("minecraft:fortune"), "reload mutated previous locks");
+        h.assertTrue(TableAccess.allows(p, ServerConfig.policy().access(), "minecraft:fortune", false), "valid costs blocked access");
+    }
+
+    /** Exercise NeoForge correction and the mod's reload listener without touching the server's file. */
+    private static void invalidConfigReloads(GameTestHelper h, ServerPlayer p) {
+        var mod = ModList.get().getModContainerById(Starforge.MOD_ID).orElseThrow();
+        var file = ModConfigs.getFileMap().get(ServerConfig.FILE);
+        var spec = file.getSpec();
+        var loaded = file.getLoadedConfig();
+        CommentedConfig active = loaded.config();
+        CommentedConfig original = CommentedConfig.inMemory();
+        original.putAll(active);
+        Consumer<String> reload = toml -> {
+            active.clear();
+            active.putAll(new TomlParser().parse(toml));
+            // Correct the loaded tree, including its comments. putAll only copies values.
+            spec.correct(active);
+            h.assertTrue(spec.isCorrect(active), "config correction failed");
+            spec.acceptConfig(loaded);
+            mod.acceptEvent(new ModConfigEvent.Reloading(file));
+        };
+        try {
+            validPrices(h, p, reload);
+            reload.accept("access.lockedEnchantments = []");
+            place(h, p);
+            TableMenu m = menu(h, p);
+            h.assertTrue(m.access().enchanting(), "valid config kept the table locked");
+            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            deposit(h, p, 5);
+            fund(p, 500, 22);
+            BuyPayload pending = request(h, p, Enchantments.UNBREAKING, 0, 1);
+            reload.accept("pricing.xpPerLevel = 161");
+            rejected(h, p, pending, "reloaded price");
+            eq(h, m.rejection(), TableMenu.Rejection.SETTINGS_CHANGED, "price change notice");
+            for (String bad : invalidSettings()) {
+                reload.accept(bad);
+                h.assertTrue(ServerConfig.access() == null, "accepted malformed config " + bad);
+                if (bad.startsWith("[[access]]")) {
+                    // If correction writes defaults, the next server start would silently unlock the table.
+                    h.assertTrue(active.getRaw("access") instanceof List<?> sections && sections.size() == 1
+                        && sections.getFirst() instanceof CommentedConfig rule && Boolean.TRUE.equals(rule.getRaw("requireEnchantingAccess")),
+                        "correction erased the original access lock");
+                }
+                rejected(h, p, pending, bad);
+                reload.accept("access.unlockRules = []");
+                h.assertTrue(ServerConfig.access() != null, "failed to recover after " + bad);
+                eq(h, ServerConfig.pricing(), Pricing.DEFAULT, "default prices after repair");
+            }
+            reload.accept("overenchanting.extraLevelMultiplier = nan");
+            h.assertTrue(!reopen(h, p).access().enchanting(), "invalid pricing allowed a new purchase");
+            reload.accept("access.lockedEnchantments = ['minecraft:fortune']");
+            m = reopen(h, p);
+            h.assertTrue(m.access().enchanting() && m.access().locked("minecraft:fortune"), "restored lock");
+            ask(h, p, Enchantments.UNBREAKING, 0, 1);
+            eq(h, level(h, m.item(), Enchantments.UNBREAKING), 1, "purchase after config repair");
+        } finally {
+            active.clear();
+            active.putAll(original);
+            spec.correct(active);
+            spec.acceptConfig(loaded);
+            mod.acceptEvent(new ModConfigEvent.Reloading(file));
+        }
     }
 
     // Each test uses a fresh UUID, with no script or Java grant listener.
@@ -352,7 +492,7 @@ final class AccessTests {
             playerTag(h, p, "pack.efficiency", true);
             TableMenu m = reopen(h, p);
             eq(h, m.maxLevel(efficiency), 5, "both conditions grant normal Efficiency");
-            h.assertTrue(m.access().locked(VEIN_MINE_ID), "Efficiency unlocked Vein Mine");
+            h.assertTrue(!TableAccess.allows(p, VEIN_MINE_ID, false), "Efficiency unlocked Vein Mine");
             rejected(h, p, request(h, p, Enchantments.EFFICIENCY, 0, 6), "missing extra-level advancement");
             ask(h, p, Enchantments.EFFICIENCY, 0, 5);
             eq(h, Rules.levelOn(m.item(), efficiency), 5, "normal Efficiency purchase");
@@ -429,7 +569,7 @@ final class AccessTests {
 
             playerTag(h, p, unlock, true);
             m = reopen(h, p);
-            h.assertTrue(m.access().locked(otherId) && !m.access().overenchanting(), "individual grant leaked");
+            h.assertTrue(!TableAccess.allows(p, otherId, false) && !m.access().overenchanting(), "individual grant leaked");
             eq(h, m.maxLevel(ench), 5, "script granted normal levels");
             rejected(h, p, request(h, p, key, 0, 6), "missing overenchanting tag");
             ask(h, p, key, 0, 5);

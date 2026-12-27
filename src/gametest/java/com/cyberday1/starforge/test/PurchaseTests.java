@@ -32,6 +32,7 @@ import java.util.List;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -137,9 +138,11 @@ final class PurchaseTests {
     static void packet(GameTestHelper h) {
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
         try {
-            BuyPayload buy = new BuyPayload(7, "minecraft:efficiency", 3, 5, -123, 2);
-            BuyPayload.CODEC.encode(buf, buy);
-            eq(h, BuyPayload.CODEC.decode(buf), buy, "packet");
+            for (BuyPayload.Payment payment : List.of(new BuyPayload.Payment(2, false), new BuyPayload.Payment(0, true))) {
+                BuyPayload buy = new BuyPayload(7, "minecraft:efficiency", 3, 5, -123, payment);
+                BuyPayload.CODEC.encode(buf, buy);
+                eq(h, BuyPayload.CODEC.decode(buf), buy, "packet");
+            }
             // A name longer than any real one is refused while reading.
             net.minecraft.network.codec.ByteBufCodecs.VAR_INT.encode(buf, 7);
             net.minecraft.network.codec.ByteBufCodecs.stringUtf8(5000).encode(buf, "x".repeat(5000));
@@ -183,15 +186,15 @@ final class PurchaseTests {
             ask(h, p, Enchantments.SILK_TOUCH, 1, 2); // past the max
             same.run();
             for (String s : List.of("", "efficiency", "minecraft:nothing", "Not An Id!!", "minecraft:efficiency ")) {
-                TableMenu.request(p, new BuyPayload(id, s, 3, 4, m.inputRevision(), 0));
+                TableMenu.request(p, new BuyPayload(id, s, 3, 4, m.inputRevision(), new BuyPayload.Payment(0, false)));
                 same.run();
             }
             for (int other : new int[] {id + 1, id - 1, 0, -1}) {
-                TableMenu.request(p, new BuyPayload(other, "minecraft:unbreaking", 0, 1, m.inputRevision(), 0));
+                TableMenu.request(p, new BuyPayload(other, "minecraft:unbreaking", 0, 1, m.inputRevision(), new BuyPayload.Payment(0, false)));
                 same.run();
             }
             for (int shared : new int[] {-1, 1, Integer.MAX_VALUE}) {
-                TableMenu.request(p, new BuyPayload(id, "minecraft:unbreaking", 0, 1, m.inputRevision(), shared));
+                TableMenu.request(p, new BuyPayload(id, "minecraft:unbreaking", 0, 1, m.inputRevision(), new BuyPayload.Payment(shared, false)));
                 same.run();
             }
             // A fresh quote still requires an eligible item.
@@ -212,11 +215,61 @@ final class PurchaseTests {
             ask(h, p, Enchantments.UNBREAKING, 0, 1);
             same.run();
             p.doCloseContainer();
-            TableMenu.request(p, new BuyPayload(id, "minecraft:unbreaking", 0, 1, m.inputRevision(), 0));
+            TableMenu.request(p, new BuyPayload(id, "minecraft:unbreaking", 0, 1, m.inputRevision(), new BuyPayload.Payment(0, false)));
             eq(h, Experience.points(p) + "/" + inv(p, Items.DIAMOND) + "/" + inv(p, Items.IRON_PICKAXE), "1000/5/1", "after closing");
             for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
                 eq(h, level(h, p.getInventory().getItem(i), Enchantments.UNBREAKING), 0, "enchanted after closing, slot " + i);
             }
+        });
+    }
+
+    private static void syncMenuData(EmbeddedChannel channel, TableMenu client) {
+        channel.runPendingTasks();
+        channel.flushOutbound();
+        for (Object message : channel.outboundMessages()) {
+            if (message instanceof ClientboundContainerSetDataPacket data && data.getContainerId() == client.containerId) {
+                client.setData(data.getId(), (short) data.getValue());
+            } else if (message instanceof ClientboundCustomPayloadPacket packet
+                    && packet.payload() instanceof AdvancedContainerSetDataPayload data && data.containerId() == client.containerId) {
+                // NeoForge's negotiated channel sends full-width values instead of vanilla short packets.
+                client.setData(data.dataId(), data.value());
+            }
+        }
+    }
+
+    static void paymentFeedback(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            TableMenu server = menu(h, p);
+            TableMenu client = mirror(h, p, server);
+            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            fund(p, 160, 1);
+            EmbeddedChannel channel = channel(p);
+            syncMenuData(channel, client);
+            eq(h, client.rejection(), TableMenu.Rejection.NONE, "fresh menu");
+            BuyPayload withdrawn = new BuyPayload(server.containerId, "minecraft:efficiency", 0, 1,
+                server.inputRevision(), new BuyPayload.Payment(1, false));
+            // A slow client may receive two identical refusals before drawing the next frame.
+            for (int attempts : List.of(1, 2)) {
+                int previous = client.rejectionStamp();
+                channel.outboundMessages().clear();
+                for (int i = 0; i < attempts; i++) {
+                    TableMenu.request(p, withdrawn);
+                }
+                syncMenuData(channel, client);
+                h.assertTrue(channel.outboundMessages().stream().noneMatch(ClientboundSystemChatPacket.class::isInstance),
+                    "payment refusal went to chat");
+                eq(h, client.rejection(), TableMenu.Rejection.PAYMENT_CHANGED, "payment notice");
+                h.assertTrue(previous != client.rejectionStamp(), "repeated refusal was lost");
+            }
+            eq(h, Experience.points(p) + "/" + Rules.diamonds(p), "160/1", "rejected charges");
+            ask(h, p, Enchantments.EFFICIENCY, 0, 2);
+            syncMenuData(channel, client);
+            eq(h, client.rejection(), TableMenu.Rejection.BALANCE, "balance notice");
+            ask(h, p, Enchantments.EFFICIENCY, 0, 1);
+            syncMenuData(channel, client);
+            eq(h, client.rejection(), TableMenu.Rejection.NONE, "notice after successful purchase");
+            eq(h, level(h, server.item(), Enchantments.EFFICIENCY), 1, "retry");
         });
     }
 
@@ -229,22 +282,11 @@ final class PurchaseTests {
             server.setData(0, Short.MAX_VALUE);
             insert(h, p, new ItemStack(Items.IRON_PICKAXE));
             eq(h, server.inputRevision(), (int) Short.MIN_VALUE, "signed revision wrap");
-            EmbeddedChannel channel = channel(p);
-            channel.runPendingTasks();
-            channel.flushOutbound();
-            for (Object message : channel.outboundMessages()) {
-                if (message instanceof ClientboundContainerSetDataPacket data && data.getContainerId() == server.containerId) {
-                    client.setData(data.getId(), (short) data.getValue());
-                } else if (message instanceof ClientboundCustomPayloadPacket packet
-                        && packet.payload() instanceof AdvancedContainerSetDataPayload data && data.containerId() == server.containerId) {
-                    // NeoForge's negotiated channel sends full-width values instead of vanilla short packets.
-                    client.setData(data.dataId(), data.value());
-                }
-            }
+            syncMenuData(channel(p), client);
             eq(h, client.inputRevision(), server.inputRevision(), "revision transmitted to client");
             for (Item replacement : List.of(Items.IRON_AXE, Items.IRON_AXE)) {
                 int prior = server.inputRevision();
-                BuyPayload pending = new BuyPayload(server.containerId, "minecraft:efficiency", 0, 1, prior, 0);
+                BuyPayload pending = new BuyPayload(server.containerId, "minecraft:efficiency", 0, 1, prior, new BuyPayload.Payment(0, false));
                 p.getInventory().setItem(1, new ItemStack(replacement));
                 click(p, INPUT, 1, "SWAP");
                 h.assertTrue(server.item().is(replacement) && server.inputRevision() != prior, "swap did not change revision");

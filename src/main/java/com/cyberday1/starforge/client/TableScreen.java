@@ -2,27 +2,32 @@ package com.cyberday1.starforge.client;
 
 import static com.cyberday1.starforge.client.TableLayout.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.cyberday1.starforge.common.BuyPayload;
 import com.cyberday1.starforge.common.Pricing;
 import com.cyberday1.starforge.common.Rules;
+import com.cyberday1.starforge.common.TableAccess;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.TableSelection;
 import java.util.List;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
+import org.jetbrains.annotations.Nullable;
 //? if >=26 {
 /*import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?} else {
 import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.glfw.GLFW;
 //?}
 //? if >=1.21.9 {
 /*import net.minecraft.client.input.KeyEvent;
@@ -35,9 +40,15 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableSelection selection = new TableSelection();
     private final TableLayout layout;
     private EditBox search;
+    private BuyPayload.Payment displayedPayment;
+    /** Only show a refusal that arrived after the current selection was submitted. */
+    private @Nullable Integer rejectionAtClick;
+    private int narratedStamp;
     private int level;
     private int top;
     private boolean dragging;
+    private double grabOffset;
+    private boolean confirmHeld;
     /** The press was ours, so the release is too. */
     private boolean pressed;
 
@@ -63,7 +74,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         search.setBordered(false);
         search.setTextShadow(false);
         search.setTextColor(TEXT);
-        search.setMaxLength(128);
+        search.setMaxLength(TableAccess.MAX_ID_LENGTH);
         search.setValue(selection.query());
         search.setVisible(!selection.shown().isEmpty());
         search.setResponder(this::filter);
@@ -75,6 +86,8 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
             return;
         }
         selection.search(query);
+        displayedPayment = null;
+        rejectionAtClick = null;
         top = 0;
         dragging = false;
         if (selection.picked() == null) {
@@ -91,6 +104,8 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!selection.refresh(player.level(), now, menu.inputRevision())) {
             return;
         }
+        displayedPayment = null;
+        rejectionAtClick = null;
         level = 0;
         dragging = false;
         boolean sameList = TableSelection.sameList(before, now);
@@ -102,6 +117,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!search.getValue().equals(selection.query())) {
             search.setValue(selection.query());
         }
+        triggerImmediateNarration(true);
     }
 
     private int currentLevel() {
@@ -128,9 +144,64 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         return next;
     }
 
-    private boolean canBuy() {
-        return selection.picked() != null && menu.ruledOut(selection.shown(), selection.picked()) == null
-            && level > currentLevel() && quote(level).affordable();
+    private TableMenu.Rejection notice() {
+        return rejectionAtClick != null && rejectionAtClick != menu.rejectionStamp()
+            ? menu.rejection() : TableMenu.Rejection.NONE;
+    }
+
+    // ---------------------------------------------------------------- narration
+
+    @Override
+    protected void updateNarrationState(NarrationElementOutput output) {
+        super.updateNarrationState(output);
+        if (getFocused() == null || search.isFocused()) {
+            output.add(NarratedElementType.HINT, narration());
+            if (!selection.shown().isEmpty()) {
+                output.add(NarratedElementType.USAGE, message("keyboard"));
+            }
+        }
+    }
+
+    private static MutableComponent message(String key, Object... args) {
+        return Component.translatable("starforge_enchanting." + key, args);
+    }
+
+    private Component narration() {
+        if (selection.shown().isEmpty()) {
+            return message("empty");
+        }
+        TableMenu.Rejection reason = notice();
+        if (reason != TableMenu.Rejection.NONE) {
+            return message(reason.key).append(". ").append(message("nothing_spent")).append(" ").append(message(reason.key + "_hint"));
+        }
+        Holder<Enchantment> picked = selection.picked();
+        int count = selection.offers().size();
+        if (picked == null || editing()) {
+            Component matches = count == 0 ? message("no_matches") : message("matches", count, selection.totalOffers());
+            return selection.shown().getHoverName().copy().append(". ").append(matches);
+        }
+        MutableComponent text = message("narration_choice", Rules.name(picked), selection.offers().indexOf(picked) + 1, count);
+        Component blocked = menu.ruledOut(selection.shown(), picked);
+        if (blocked != null) {
+            return text.append(" ").append(blocked);
+        }
+        text.append(" ").append(message("narration_target", currentLevel(), level));
+        Rules.Quote price = quote(level);
+        int shared = menu.fromTable(price);
+        text.append(" ").append(price.free() ? message("free")
+            : message("narration_payment", price.points(), price.diamonds(), shared, price.diamonds() - shared));
+        Component warning = layout.warning(level);
+        if (warning != null) {
+            text.append(" ").append(warning);
+        }
+        if (price.affordable()) {
+            text.append(" ").append(message("narration_ready"));
+        } else {
+            for (Component line : price.shortage()) {
+                text.append(" ").append(line);
+            }
+        }
+        return text;
     }
 
     // ---------------------------------------------------------------- drawing
@@ -138,6 +209,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     /** {@code ox}, {@code oy}: the panel's corner. */
     private void draw(Gfx g, int ox, int oy, int mouseX, int mouseY) {
         refresh();
+        displayedPayment = null;
         layout.drawFrame(g, ox, oy, title.getString(), playerInventoryTitle.getString(), minecraft.options.screenEffectScale().get());
         if (selection.shown().isEmpty()) {
             layout.drawEmpty(g, ox, oy);
@@ -155,18 +227,28 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         int x = ox + SIDE_X;
         if (picked == null) {
-            layout.drawPrompt(g, x, oy);
+            TableMenu.Rejection notice = notice();
+            layout.drawPrompt(g, x, oy, notice);
+            // The server can answer after the keyboard or mouse narration has already run.
+            if (notice != TableMenu.Rejection.NONE && narratedStamp != menu.rejectionStamp()) {
+                narratedStamp = menu.rejectionStamp();
+                triggerImmediateNarration(false);
+            }
             return;
         }
         Component ruledOut = menu.ruledOut(shown, picked);
         layout.drawEnchantmentName(g, x, oy, level, ruledOut == null);
         if (ruledOut != null) {
-            g.wrapped(ruledOut, x, oy + LEVEL_Y + 2, SIDE_W, RED);
+            g.wrapped(ruledOut, x, oy + LEVEL_Y + 2, SIDE_W, BUY_Y - LEVEL_Y - 2, RED);
         } else {
             drawLevels(g, ox, oy, mx, my);
-            layout.drawPrice(g, x, oy, quote(level), player.experienceLevel);
+            Rules.Quote price = quote(level);
+            layout.drawPrice(g, x, oy, price, player.experienceLevel, level);
+            if (level > currentLevel() && price.affordable()) {
+                displayedPayment = new BuyPayload.Payment(menu.fromTable(price), price.free());
+            }
         }
-        layout.drawBuy(g, x, oy + BUY_Y, in(mx, my, SIDE_X, BUY_Y, SIDE_W, BUY_H), canBuy());
+        layout.drawBuy(g, x, oy + BUY_Y, in(mx, my, SIDE_X, BUY_Y, SIDE_W, BUY_H), displayedPayment != null);
     }
 
     private void drawLevels(Gfx g, int ox, int oy, int mx, int my) {
@@ -193,7 +275,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (dragging || !menu.getCarried().isEmpty()) {
             return;
         }
-        List<Component> lines = layout.tooltip(g.font(), mouseX - leftPos, mouseY - topPos, top, search.isVisible());
+        List<Component> lines = layout.tooltip(g.font(), mouseX - leftPos, mouseY - topPos, top, search.isVisible(), level);
         if (!lines.isEmpty()) {
             g.tooltip(lines, mouseX, mouseY);
         }
@@ -254,13 +336,46 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     // ---------------------------------------------------------------- input
 
+    private boolean pickRow(int row) {
+        clearFocus();
+        displayedPayment = null;
+        rejectionAtClick = null;
+        selection.pick(selection.offers().get(row));
+        level = suggested();
+        top = Math.clamp(top, Math.max(0, row - ROWS + 1), row);
+        return clicked();
+    }
+
+    private boolean chooseLevel(int target) {
+        displayedPayment = null;
+        level = target;
+        return clicked();
+    }
+
+    private boolean purchase() {
+        Holder<Enchantment> picked = selection.picked();
+        if (picked == null || displayedPayment == null) {
+            return false;
+        }
+        // Slot updates may arrive between drawing and confirming. Send exactly the split the player saw.
+        rejectionAtClick = menu.rejectionStamp();
+        narratedStamp = 0;
+        minecraft.getConnection().send(new BuyPayload(menu.containerId, Rules.id(picked), currentLevel(), level,
+            menu.inputRevision(), displayedPayment));
+        displayedPayment = null;
+        selection.pick(null);
+        return clicked();
+    }
+
     private boolean click(double x, double y, int button) {
         refresh();
         if (selection.shown().isEmpty()) {
             return false;
         }
-        if (in(x, y, LIST_X, SEARCH_Y, SEARCH_W, ROW) && (button == 0 || button == 1)) {
-            if (button == 1 || x >= CLEAR_X) {
+        boolean left = button == InputConstants.MOUSE_BUTTON_LEFT;
+        boolean right = button == InputConstants.MOUSE_BUTTON_RIGHT;
+        if (in(x, y, LIST_X, SEARCH_Y, SEARCH_W, ROW) && (left || right)) {
+            if (right || x >= CLEAR_X) {
                 search.setValue("");
             }
             setFocused(search);
@@ -269,18 +384,22 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (search.isFocused()) {
             clearFocus();
         }
-        if (button != 0) {
+        if (!left) {
             return false;
         }
         int row = layout.rowAt(x, y, top);
         if (row >= 0) {
-            selection.pick(selection.offers().get(row));
-            level = suggested();
-            return clicked();
+            return pickRow(row);
         }
         if (layout.maxTop() > 0 && in(x, y, BAR_X, LIST_Y, BAR_W, ROW * ROWS)) {
             dragging = true;
-            scrollTo(y);
+            if (in(x, y, BAR_X, layout.thumbY(top), BAR_W, THUMB_H)) {
+                // Use the unrounded position so even a long list stays on the same row at rest.
+                grabOffset = y - LIST_Y - (double) top * (ROW * ROWS - THUMB_H) / layout.maxTop();
+            } else {
+                grabOffset = THUMB_H / 2.0;
+                scrollTo(y);
+            }
             return true;
         }
         Holder<Enchantment> picked = selection.picked();
@@ -291,20 +410,13 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         int step = stepAt(x, y, limit);
         int target = step == 0 ? levelAt(x, y, limit) : level + step;
         if (target > currentLevel() && target <= limit) {
-            level = target;
-            return clicked();
+            return chooseLevel(target);
         }
-        if (in(x, y, SIDE_X, BUY_Y, SIDE_W, BUY_H) && canBuy()) {
-            minecraft.getConnection().send(new BuyPayload(menu.containerId, Rules.id(picked), currentLevel(), level,
-                menu.inputRevision(), menu.fromTable(quote(level))));
-            selection.pick(null);
-            return clicked();
-        }
-        return false;
+        return in(x, y, SIDE_X, BUY_Y, SIDE_W, BUY_H) && purchase();
     }
 
     private void scrollTo(double y) {
-        top = Math.clamp((int) Math.round((y - LIST_Y - THUMB_H / 2.0) * layout.maxTop() / (ROW * ROWS - THUMB_H)), 0, layout.maxTop());
+        top = Math.clamp((int) Math.round((y - LIST_Y - grabOffset) * layout.maxTop() / (ROW * ROWS - THUMB_H)), 0, layout.maxTop());
     }
 
     private boolean clicked() {
@@ -340,19 +452,113 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         //?}
     }
 
+    private boolean moveSelection(int direction) {
+        int size = selection.offers().size();
+        if (size == 0) {
+            return true;
+        }
+        int row = selection.picked() == null ? -1 : selection.offers().indexOf(selection.picked());
+        if (row < 0 || editing()) {
+            return pickRow(direction > 0 ? top : Math.min(top + ROWS, size) - 1);
+        }
+        int next = Math.clamp(row + direction, 0, size - 1);
+        return next == row || pickRow(next);
+    }
+
+    private boolean adjustLevel(int key) {
+        Holder<Enchantment> picked = selection.picked();
+        if (picked == null || menu.ruledOut(selection.shown(), picked) != null) {
+            return false;
+        }
+        int first = currentLevel() + 1;
+        int last = selectedMaxLevel();
+        int target = switch (key) {
+            case InputConstants.KEY_LEFT -> level - 1;
+            case InputConstants.KEY_RIGHT -> level + 1;
+            case InputConstants.KEY_PAGEUP -> level + 10;
+            case InputConstants.KEY_PAGEDOWN -> level - 10;
+            case InputConstants.KEY_HOME -> first;
+            case InputConstants.KEY_END -> last;
+            default -> level;
+        };
+        target = Math.clamp(target, first, last);
+        return target == level || chooseLevel(target);
+    }
+
+    private static boolean enter(int key) {
+        return key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
+    }
+
+    private boolean releaseConfirm(int key) {
+        if (!confirmHeld || !enter(key)) {
+            return false;
+        }
+        confirmHeld = false;
+        return true;
+    }
+
+    private boolean menuKey(int key, int modifiers) {
+        if (confirmHeld && enter(key)) {
+            return true;
+        }
+        boolean wasEditing = editing();
+        refresh();
+        if (wasEditing && !editing()) {
+            return true;
+        }
+        if (selection.shown().isEmpty()) {
+            return false;
+        }
+        boolean control = (modifiers & InputConstants.MOD_CONTROL) != 0;
+        if (control && key == InputConstants.KEY_F) {
+            clearFocus();
+            setFocused(search);
+            return true;
+        }
+        // Vanilla slot widgets own keyboard navigation when focused.
+        if (getFocused() != null && !search.isFocused()) {
+            return false;
+        }
+        if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
+            return moveSelection(key == InputConstants.KEY_DOWN ? 1 : -1);
+        }
+        if (editing()) {
+            if (key == InputConstants.KEY_ESCAPE || enter(key)) {
+                confirmHeld = enter(key);
+                clearFocus();
+                return true;
+            }
+            return false;
+        }
+        if (control && enter(key)) {
+            confirmHeld = true;
+            purchase();
+            return true;
+        }
+        return switch (key) {
+            case InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT, InputConstants.KEY_PAGEUP,
+                 InputConstants.KEY_PAGEDOWN, InputConstants.KEY_HOME, InputConstants.KEY_END -> adjustLevel(key);
+            default -> false;
+        };
+    }
+
     // Keep inventory, drop and hotbar bindings out of the text field.
     //? if >=1.21.9 {
     /*@Override
     public boolean keyPressed(KeyEvent e) {
+        if (menuKey(e.key(), e.modifiers())) {
+            return true;
+        }
         if (!editing() || e.isCycleFocus()) {
             return super.keyPressed(e);
         }
-        if (e.isEscape() || e.isConfirmation()) {
-            clearFocus();
-        } else {
-            search.keyPressed(e);
-        }
+        search.keyPressed(e);
         return true;
+    }
+
+    @Override
+    public boolean keyReleased(KeyEvent e) {
+        return releaseConfirm(e.key()) || super.keyReleased(e);
     }
 
     @Override
@@ -382,15 +588,19 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     *///?} else {
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (!editing() || key == GLFW.GLFW_KEY_TAB) {
+        if (menuKey(key, modifiers)) {
+            return true;
+        }
+        if (!editing() || key == InputConstants.KEY_TAB) {
             return super.keyPressed(key, scan, modifiers);
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-            clearFocus();
-        } else {
-            search.keyPressed(key, scan, modifiers);
-        }
+        search.keyPressed(key, scan, modifiers);
         return true;
+    }
+
+    @Override
+    public boolean keyReleased(int key, int scan, int modifiers) {
+        return releaseConfirm(key) || super.keyReleased(key, scan, modifiers);
     }
 
     @Override

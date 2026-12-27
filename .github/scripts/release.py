@@ -81,9 +81,9 @@ def builds():
 
 def uploads(operation, selected, configured, targets, *, tag):
     if tag == "v1.0.0":
-        if operation == "curseforge":
-            raise ValueError("The five v1.0.0 JARs were already submitted to CurseForge manually")
-        configured = [platform for platform in configured if platform != "curseforge"]
+        if operation in PLATFORMS:
+            raise ValueError("The five v1.0.0 JARs were already submitted to CurseForge and Modrinth manually")
+        configured = []
     if operation in PLATFORMS:
         if selected == "automatic":
             raise ValueError("Choose a Minecraft version or explicitly select all for this platform")

@@ -5,22 +5,26 @@ import com.cyberday1.starforge.common.Rules;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.TableSelection;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import org.jetbrains.annotations.Nullable;
 
 /** Panel artwork and the geometry shared by drawing and input. Coordinates are relative to the panel. */
 final class TableLayout {
     static final int GW = 288;
     static final int GH = 226;
     private static final int HEAD_X = 33;
-    private static final int PAYMENT_LABEL_X = 207;
+    private static final int HEADER_STARS_END = 207;
     private static final int PAYMENT_RIGHT = TableMenu.DIAMOND_X - 9;
 
     static final int LIST_X = 8;
@@ -34,6 +38,9 @@ final class TableLayout {
     static final int THUMB_H = 15;
     static final int SEARCH_W = BAR_X + BAR_W - LIST_X;
     static final int CLEAR_X = LIST_X + SEARCH_W - 12;
+    private static final int EMPTY_HINT_Y = SEARCH_Y + 51;
+    private static final int EMPTY_HINT_W = LIST_W - 20;
+    private static final int EMPTY_HINT_ROWS = 3;
 
     static final int SIDE_X = 156;
     static final int SIDE_Y = 43;
@@ -64,6 +71,7 @@ final class TableLayout {
     private final TableMenu menu;
     private final TableSelection selection;
     private final MenuStars stars = new MenuStars();
+    private int paymentLabelX = HEADER_STARS_END;
 
     TableLayout(TableMenu menu, TableSelection selection) {
         this.menu = menu;
@@ -74,7 +82,7 @@ final class TableLayout {
         return Math.max(0, selection.offers().size() - ROWS);
     }
 
-    private int thumbY(int top) {
+    int thumbY(int top) {
         return LIST_Y + Math.round((float) (ROW * ROWS - THUMB_H) * top / maxTop());
     }
 
@@ -127,18 +135,16 @@ final class TableLayout {
         g.sheet(center - 47, oy + SEARCH_Y + 10, GW, 48, 95, 35);
         stars.shine(g, center, oy + SEARCH_Y + 27, 16, 1.5);
         stars.orbit(g, center, oy + SEARCH_Y + 27);
-        int y = oy + SEARCH_Y + 51;
-        for (FormattedCharSequence line : g.font().split(Component.translatable("starforge_enchanting.empty_list"), LIST_W - 20)) {
-            g.text(line, center - g.font().width(line) / 2, y, DIM);
-            y += 10;
-        }
+        var hint = Component.translatable("starforge_enchanting.empty_list");
+        g.wrapped(g.font().split(hint, EMPTY_HINT_W), center, oy + EMPTY_HINT_Y, EMPTY_HINT_ROWS, DIM, true);
         Pricing rates = menu.pricing();
         if (!menu.access().enchanting()) {
-            g.wrapped(Component.translatable("starforge_enchanting.enchanting_locked"), ox + SIDE_X + 8, oy + SIDE_Y + 29, SIDE_W - 16, DIM);
+            g.wrapped(Component.translatable("starforge_enchanting.enchanting_locked"), ox + SIDE_X + 8, oy + SIDE_Y + 29,
+                SIDE_W - 16, BUY_Y + BUY_H - SIDE_Y - 29, DIM);
             return;
         }
         int x = ox + SIDE_X + 12;
-        y = oy + SIDE_Y + (rates.extraLevels() == 0 ? 22 : 14);
+        int y = oy + SIDE_Y + (rates.extraLevels() == 0 ? 22 : 14);
         g.fit(tr(rates.extraLevels() == 0 ? "each_level" : "base_price"), x, y, SIDE_W - 16, MINT);
         g.sheet(x, y + 15, 16, 228, 8, 8);
         g.fit(tr("xp_points", rates.xpPerLevel()), x + 12, y + 15, SIDE_W - 28, TEXT);
@@ -155,11 +161,16 @@ final class TableLayout {
     }
 
     private void drawHeader(Gfx g, int ox, int oy, String name, String detail) {
-        int width = PAYMENT_LABEL_X - HEAD_X - 6;
+        String shared = tr("shared");
+        String supply = tr("supply");
+        int labelWidth = Math.max(g.font().width(shared), g.font().width(supply));
+        // Give long translations the stars' space before fitting text into the right column.
+        paymentLabelX = Math.clamp(PAYMENT_RIGHT - labelWidth, SIDE_X, HEADER_STARS_END);
+        int width = paymentLabelX - HEAD_X - 6;
         g.text(g.clip(name, width), ox + HEAD_X, oy + TableMenu.INPUT_Y - 1, TEXT);
         g.text(g.clip(detail, width), ox + HEAD_X, oy + TableMenu.INPUT_Y + 9, DIM);
         // A long custom name takes precedence over the three decorative stars.
-        if (Math.max(g.font().width(name), g.font().width(detail)) <= width - 58) {
+        if (paymentLabelX == HEADER_STARS_END && Math.max(g.font().width(name), g.font().width(detail)) <= width - 58) {
             g.sheet(ox + 150, oy + 19, GW + 38, 151, 52, 18);
             stars.shine(g, ox + 159, oy + 30, 6, 4.2);
             stars.shine(g, ox + 178, oy + 28, 9, 2.1);
@@ -172,8 +183,13 @@ final class TableLayout {
         if (menu.diamonds().isEmpty()) {
             drawDiamond(g, x + 4, y + 4);
         }
-        g.textRight(tr("shared"), ox + PAYMENT_RIGHT, y - 1, MINT);
-        g.textRight(tr("supply"), ox + PAYMENT_RIGHT, y + 9, TEXT);
+        drawPaymentLabel(g, ox, y - 1, shared, MINT);
+        drawPaymentLabel(g, ox, y + 9, supply, TEXT);
+    }
+
+    private void drawPaymentLabel(Gfx g, int ox, int y, String label, int color) {
+        int width = PAYMENT_RIGHT - paymentLabelX;
+        g.fit(label, ox + PAYMENT_RIGHT - Math.min(width, g.font().width(label)), y, width, color);
     }
 
     /** The price diamond has seven visible rows in its 8×8 cell. */
@@ -235,7 +251,7 @@ final class TableLayout {
             boolean max = current >= limit;
             boolean open = !conflict && !max;
             boolean selected = ench.equals(selection.picked());
-            int muted = selected || hovered == i ? DIM : LIST_DIM;
+            int muted = selected ? TEXT : hovered == i ? DIM : LIST_DIM;
             if (selected || hovered == i) {
                 g.sheet(x, y, GW, selected ? 112 : 124, LIST_W, ROW);
             } else {
@@ -247,6 +263,7 @@ final class TableLayout {
                 g.sheet(right, y + 2, 32, 228, 8, 8);
             } else {
                 String s = limit == 0 ? tr("locked") : max ? tr("max") : current > 0 ? Rules.numeral(current).getString() : "";
+                s = g.clip(s, LIST_W / 2);
                 g.textRight(s, right, y + 2, open ? MINT : muted);
                 right -= g.font().width(s);
             }
@@ -257,11 +274,36 @@ final class TableLayout {
         }
     }
 
-    void drawPrompt(Gfx g, int x, int oy) {
+    void drawPrompt(Gfx g, int x, int oy, TableMenu.Rejection notice) {
         int center = x + SIDE_W / 2;
-        g.sheet(center - 32, oy + SIDE_Y + 19, GW, 84, 65, 23);
-        stars.shine(g, center, oy + SIDE_Y + 30, 10, 1.5);
-        g.centered(g.clip(tr(selection.offers().isEmpty() ? "search_hint" : "choose"), SIDE_W), center, oy + SIDE_Y + 48, DIM, false);
+        if (notice == TableMenu.Rejection.NONE) {
+            promptStars(g, center, oy + SIDE_Y + 19);
+            g.centered(g.clip(tr(selection.offers().isEmpty() ? "search_hint" : "choose"), SIDE_W), center, oy + SIDE_Y + 48, DIM, false);
+            return;
+        }
+        var hint = g.font().split(Component.translatable("starforge_enchanting." + notice.key + "_hint"), SIDE_W);
+        int y = oy + SIDE_Y;
+        if (hint.size() <= 3) {
+            promptStars(g, center, y);
+            y += 26;
+        }
+        String heading = tr(notice.key);
+        String result = tr("nothing_spent");
+        g.fit(heading, x + Math.max(0, SIDE_W - g.font().width(heading)) / 2, y, SIDE_W, RED);
+        g.fit(result, x + Math.max(0, SIDE_W - g.font().width(result)) / 2, y + 12, SIDE_W, MINT);
+        y += 27;
+        for (FormattedCharSequence line : hint) {
+            if (y + 9 > oy + BUY_Y + BUY_H) {
+                break;
+            }
+            g.text(line, center - g.font().width(line) / 2, y, TEXT);
+            y += 10;
+        }
+    }
+
+    private void promptStars(Gfx g, int center, int y) {
+        g.sheet(center - 32, y, GW, 84, 65, 23);
+        stars.shine(g, center, y + 11, 10, 1.5);
     }
 
     void drawEnchantmentName(Gfx g, int x, int oy, int level, boolean allowed) {
@@ -295,10 +337,34 @@ final class TableLayout {
         g.centered(s, x + (w + 1) / 2, y + 3, open ? affordable ? WHITE : POOR : OFF_TEXT, open);
     }
 
-    void drawPrice(Gfx g, int x, int oy, Rules.Quote q, int playerLevel) {
+    private @Nullable String warningKey(int level) {
+        Holder<Enchantment> picked = selection.picked();
+        if (picked == null) {
+            return null;
+        }
+        if (level > Byte.MAX_VALUE && picked.is(Enchantments.PIERCING)) {
+            return "piercing_limit";
+        }
+        // Vanilla subtracts 100 ticks per level from a wait of at most 600 ticks.
+        if (level > 5 && picked.is(Enchantments.LURE)) {
+            return "lure_limit";
+        }
+        if (level <= Pricing.normalMax(picked)) {
+            return null;
+        }
+        return Rules.isBook(selection.shown()) ? "book_limit" : "effect_limit";
+    }
+
+    @Nullable Component warning(int level) {
+        String key = warningKey(level);
+        return key == null ? null : Component.translatable("starforge_enchanting." + key);
+    }
+
+    void drawPrice(Gfx g, int x, int oy, Rules.Quote q, int playerLevel, int level) {
         int y = oy + PRICE_Y;
         if (q.free()) {
-            g.text(tr("free"), x, y, TEXT);
+            g.fit(tr("free"), x, y, SIDE_W, TEXT);
+            drawNotes(g, x, oy + NOTE_Y, q, playerLevel, level);
             return;
         }
         g.sheet(x, y, 16, 228, 8, 8);
@@ -306,25 +372,40 @@ final class TableLayout {
         y += PRICE_STEP;
         drawDiamond(g, x, y);
         drawPriceLine(g, x, y, formatDiamonds(q.diamonds()), q.diamonds(), q.haveDiamonds());
-        y = oy + NOTE_Y;
         if (q.affordable()) {
-            int after = q.levelAfter();
-            String preview = tr("level_after", playerLevel, after);
-            if (g.font().width(preview) <= SIDE_W) {
-                g.text(preview, x, y, TEXT);
-                int shared = menu.fromTable(q);
-                if (shared > 0) {
-                    g.fit(tr("payment", shared, q.diamonds() - shared), x, y + NOTE_STEP, SIDE_W, MINT);
-                }
-            } else {
-                g.fit(tr("level_now", playerLevel), x, y, SIDE_W, TEXT);
-                g.fit(tr("level_then", after), x, y + NOTE_STEP, SIDE_W, TEXT);
-            }
+            drawNotes(g, x, oy + NOTE_Y, q, playerLevel, level);
             return;
         }
+        y = oy + NOTE_Y;
         for (Component line : q.shortage()) {
             g.fit(line.getString(), x, y, SIDE_W, RED);
             y += NOTE_STEP;
+        }
+    }
+
+    /** The split always has a reserved line when the table contributes to a purchase. */
+    private void drawNotes(Gfx g, int x, int y, Rules.Quote q, int playerLevel, int level) {
+        int shared = menu.fromTable(q);
+        Component warning = warning(level);
+        if (warning != null) {
+            g.fit(warning.getString(), x, y, SIDE_W, 0xFFFFD68F);
+        }
+        if (q.free()) {
+            return;
+        }
+        if (shared > 0) {
+            g.fit(tr("payment", shared, q.diamonds() - shared), x, y + NOTE_STEP, SIDE_W, MINT);
+            if (warning != null) {
+                return;
+            }
+        }
+        int after = q.levelAfter();
+        String preview = tr("level_after", playerLevel, after);
+        if (shared == 0 && warning == null && g.font().width(preview) > SIDE_W) {
+            g.fit(tr("level_now", playerLevel), x, y, SIDE_W, TEXT);
+            g.fit(tr("level_then", after), x, y + NOTE_STEP, SIDE_W, TEXT);
+        } else {
+            g.fit(preview, x, warning == null ? y : y + NOTE_STEP, SIDE_W, TEXT);
         }
     }
 
@@ -350,22 +431,44 @@ final class TableLayout {
             stars.shine(g, x + 16, y + 7, 4, 1.5);
             stars.shine(g, x + SIDE_W - 17, y + 7, 4, 4.5);
         }
-        g.centered(tr("enchant"), x + SIDE_W / 2, y + 4, ok ? WHITE : OFF_TEXT, ok);
+        g.centered(g.clip(tr("enchant"), SIDE_W - 44), x + SIDE_W / 2, y + 4, ok ? WHITE : OFF_TEXT, ok);
     }
 
     /** Leave vanilla tooltips alone when the payment slot is occupied. */
-    List<Component> tooltip(Font font, int x, int y, int top, boolean searchVisible) {
+    List<Component> tooltip(Font font, int x, int y, int top, boolean searchVisible, int level) {
+        if (selection.shown().isEmpty() && in(x, y, LIST_X + (LIST_W - EMPTY_HINT_W) / 2, EMPTY_HINT_Y,
+                EMPTY_HINT_W, EMPTY_HINT_ROWS * 10)) {
+            Component hint = Component.translatable("starforge_enchanting.empty_list");
+            if (font.split(hint, EMPTY_HINT_W).size() > EMPTY_HINT_ROWS) {
+                return tooltipLines(font, hint);
+            }
+        }
         Holder<Enchantment> picked = selection.picked();
-        if (picked != null && in(x, y, SIDE_X, SIDE_Y, SIDE_W, LEVEL_Y - SIDE_Y)
-                && menu.pricing().maxLevel(picked) > Pricing.normalMax(picked) && menu.ruledOut(selection.shown(), picked) == null) {
-            return List.of(Rules.name(picked), extraLevelHint(picked));
+        if (picked != null && in(x, y, SIDE_X, SIDE_Y, SIDE_W, LEVEL_Y - SIDE_Y)) {
+            List<Component> lines = enchantmentInfo(font, picked);
+            if (menu.pricing().maxLevel(picked) > Pricing.normalMax(picked) && menu.ruledOut(selection.shown(), picked) == null) {
+                addTooltip(lines, font, extraLevelHint(picked));
+            }
+            return lines;
+        }
+        if (picked != null && in(x, y, SIDE_X, LEVEL_Y, SIDE_W, BUY_Y - LEVEL_Y)
+                && menu.ruledOut(selection.shown(), picked) != null) {
+            return enchantmentInfo(font, picked);
+        }
+        if (picked != null && in(x, y, SIDE_X, NOTE_Y, SIDE_W, NOTE_STEP)) {
+            String warning = warningKey(level);
+            int current = Rules.levelOn(selection.shown(), picked);
+            if (warning != null && level > current && menu.quote(picked, current, level).affordable()) {
+                return tooltipLines(font, Component.translatable("starforge_enchanting." + warning + "_hint").withStyle(ChatFormatting.GOLD));
+            }
         }
         if (searchVisible && in(x, y, LIST_X, SEARCH_Y, 12, ROW)) {
-            return List.of(Component.translatable("starforge_enchanting.search_hint"));
+            return tooltipLines(font, Component.translatable("starforge_enchanting.search_hint"),
+                Component.translatable("starforge_enchanting.shortcuts").withStyle(ChatFormatting.GRAY));
         }
         int right = menu.diamonds().isEmpty() ? TableMenu.DIAMOND_X + 16 : TableMenu.DIAMOND_X - 4;
-        if (in(x, y, PAYMENT_LABEL_X, TableMenu.DIAMOND_Y - 1, right - PAYMENT_LABEL_X, 18)) {
-            return List.of(Component.translatable("starforge_enchanting.storage").withStyle(ChatFormatting.AQUA),
+        if (in(x, y, paymentLabelX, TableMenu.DIAMOND_Y - 1, right - paymentLabelX, 18)) {
+            return tooltipLines(font, Component.translatable("starforge_enchanting.storage").withStyle(ChatFormatting.AQUA),
                 Component.translatable("starforge_enchanting.access"),
                 Component.translatable("starforge_enchanting.priority"));
         }
@@ -373,13 +476,43 @@ final class TableLayout {
         if (i < 0) {
             return List.of();
         }
-        Holder<Enchantment> ench = selection.offers().get(i);
+        return enchantmentInfo(font, selection.offers().get(i));
+    }
+
+    private List<Component> enchantmentInfo(Font font, Holder<Enchantment> ench) {
+        List<Component> lines = tooltipLines(font, Rules.name(ench), Component.literal(Rules.id(ench)).withStyle(ChatFormatting.GRAY));
         Component reason = menu.ruledOut(selection.shown(), ench);
-        Component name = Rules.name(ench);
         if (reason != null) {
-            return List.of(name, reason.copy().withStyle(ChatFormatting.RED));
+            addTooltip(lines, font, reason.copy().withStyle(ChatFormatting.RED));
         }
-        return font.width(name) > LIST_W - 24 ? List.of(name) : List.of();
+        return lines;
+    }
+
+    private static List<Component> tooltipLines(Font font, Component... entries) {
+        List<Component> lines = new ArrayList<>();
+        for (Component entry : entries) {
+            addTooltip(lines, font, entry);
+        }
+        return lines;
+    }
+
+    private static void addTooltip(List<Component> lines, Font font, Component text) {
+        if (font.width(text) <= 200 && !text.getString().contains("\n")) {
+            lines.add(text);
+            return;
+        }
+        for (var part : font.getSplitter().splitLines(text, 200, Style.EMPTY)) {
+            var line = Component.empty();
+            //? if >=26.4 {
+            /*part.visitWithoutResult((style, value) -> {
+            *///?} else {
+            part.visit((style, value) -> {
+            //?}
+                line.append(Component.literal(value).withStyle(style));
+                return java.util.Optional.empty();
+            }, Style.EMPTY);
+            lines.add(line);
+        }
     }
 
     private Component extraLevelHint(Holder<Enchantment> picked) {

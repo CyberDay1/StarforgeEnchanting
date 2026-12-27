@@ -64,14 +64,14 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(builds["26.4.1"]["games"].splitlines(), ["26.4", "26.4.1"])
             self.assertTrue(builds["26.4.1"]["file"].endswith("+26.4.1.jar"))
 
-    def test_manual_curseforge_launch_is_never_duplicated(self):
+    def test_manual_launch_is_never_duplicated(self):
         builds = list(release.builds())
-        rows = release.uploads("release", "automatic", release.PLATFORMS, builds, tag="v1.0.0")
-        self.assertEqual([(r["platform"], r["mc"]) for r in rows], [("modrinth", mc) for mc in release.TARGETS])
-        self.assertEqual(release.uploads("release", "all", ["curseforge"], builds, tag="v1.0.0"), [])
-        for choice in ("all", *release.TARGETS):
-            with self.subTest(choice=choice), self.assertRaisesRegex(ValueError, "already submitted"):
-                release.uploads("curseforge", choice, release.PLATFORMS, builds, tag="v1.0.0")
+        for choice in ("automatic", "all"):
+            self.assertEqual(release.uploads("release", choice, release.PLATFORMS, builds, tag="v1.0.0"), [])
+        for platform in release.PLATFORMS:
+            for choice in ("all", *release.TARGETS):
+                with self.subTest(platform=platform, choice=choice), self.assertRaisesRegex(ValueError, "already submitted"):
+                    release.uploads(platform, choice, release.PLATFORMS, builds, tag="v1.0.0")
 
     def test_later_versions_publish_all_five_jars_to_both_platforms(self):
         rows = release.uploads("release", "automatic", release.PLATFORMS, list(release.builds()), tag="v1.0.1")

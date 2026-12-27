@@ -60,6 +60,7 @@ public final class StarforgeTests {
         reg("shape", TableBlockTests::shape);
         reg("open", MenuLifecycleTests::open);
         reg("client_menu", MenuLifecycleTests::clientMenu);
+        reg("large_unlocks", AccessTests::largeUnlocks);
         reg("selection", EnchantmentTests::selection);
         reg("search", EnchantmentTests::search);
         if (neoVeinminer) {
@@ -67,6 +68,7 @@ public final class StarforgeTests {
         }
         reg("offered", EnchantmentTests::offered);
         reg("item_support", EnchantmentTests::itemSupport);
+        reg("item_hooks", EnchantmentTests::itemHooks);
         if (neoVeinminer) {
             reg("neoveinminer_offered", EnchantmentTests::neoVeinminerOffered);
         }
@@ -79,9 +81,12 @@ public final class StarforgeTests {
         reg("xp_math", PricingTests::xpMath);
         reg("xp_extreme", PricingTests::xpExtreme);
         reg("offhand_payment", DiamondTests::offhandPayment);
+        reg("offhand_sync", DiamondTests::offhandSync);
         reg("diamond_slot", DiamondTests::diamondSlot);
         reg("diamond_payment", DiamondTests::diamondPayment);
         reg("diamond_sharing", DiamondTests::diamondSharing);
+        reg("payment_change", DiamondTests::paymentChange);
+        reg("payment_feedback", PurchaseTests::paymentFeedback);
         reg("diamond_drops", DiamondTests::diamondDrops);
         reg("books", PurchaseTests::books);
         reg("input_clicks", PurchaseTests::inputClicks);
@@ -90,8 +95,13 @@ public final class StarforgeTests {
         reg("input_revision", PurchaseTests::inputRevision);
         reg("close", MenuLifecycleTests::close);
         reg("shutdown", MenuLifecycleTests::shutdown);
+        reg("autosave", MenuLifecycleTests::autosave);
+        reg("autosave_overflow", MenuLifecycleTests::autosaveOverflow);
         reg("disconnect", MenuLifecycleTests::disconnect);
         reg("death", MenuLifecycleTests::death);
+        reg("death_keep_inventory", MenuLifecycleTests::deathKeepInventory);
+        reg("vanishing", MenuLifecycleTests::vanishing);
+        reg("input_swap", MenuLifecycleTests::inputSwap);
         reg("broken_while_open", MenuLifecycleTests::brokenWhileOpen);
         reg("two_players", MenuLifecycleTests::twoPlayers);
         reg("mining", TableBlockTests::mining);

@@ -8,7 +8,9 @@ nav_order: 3
 
 Starforge builds its list from the enchantment tag `#starforge_enchanting:offered`. By default it includes `#minecraft:in_enchanting_table`, including additions made by mods and datapacks.
 
-Try a **plain book** first. It shows everything in the offered tag. Gear narrows that list to enchantments the item supports. A [player lock](UNLOCKS.md) leaves the row visible, and conflicts can still block the purchase.
+Try a **plain book** first. It lists enchantments in the offered tag whose full IDs fit the **256-character limit**. Count the namespace, colon and path together. Starforge skips longer IDs so every listed enchantment can fit in a purchase request. The search field accepts the same 256 characters.
+
+Gear narrows the list to enchantments the item supports. A [player lock](UNLOCKS.md) leaves the row visible, and conflicts can still block the purchase. Hover over a [search result](guides/getting-started.md#search-the-list) to check its full ID.
 
 ## Add Mending
 

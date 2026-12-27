@@ -8,7 +8,19 @@ nav_order: 5
 
 Start in Survival with a plain book and no search filter. Creative skips payment, so it can hide a pricing mistake. It still checks unlock rules.
 
+## Missing stars
+
+The three stars above a placed table are decorative. If the table opens but the stars are missing, try these checks.
+
+1. Move within 32 blocks of the table.
+2. Leave the space directly above the table empty. Even a transparent block such as glass can block the orbit.
+3. If only one player is missing the stars, check that player's [client settings](../modpack-configuration.md#client-settings). Set `table_stars=true` and restart their game.
+
+For the glints inside the menu, raise Minecraft's **Screen Effects** slider above zero. Set it to zero to keep the menu still.
+
 ## Read the preview
+
+If the server declines a payment, the right panel explains why and confirms that nothing was spent. Only the buyer sees the message.
 
 | What you see | What to check |
 |---|---|
@@ -19,15 +31,22 @@ Start in Survival with a plain book and no search filter. Creative skips payment
 | **Already at max level** | Read the loaded cap and `extraLevels`. A grant alone cannot raise the cap. |
 | **Conflicts with …** | Check the enchantments already on the item. Try a fresh item to isolate the conflict. |
 | **XP short** | The cost is in XP points. Check the number beside **have**. |
+| **Your cost changed** | Another player may have withdrawn shared diamonds, or you may have left Creative. Select the enchantment again and check the new price before buying. |
+| **Payment failed** | Check your current XP and diamonds, then select the enchantment again. |
+| **Item refused upgrade** | The item did not accept the selected level. Try another item or check the mod's compatibility rules. |
+| **Anvils cap book levels** | Apply extra levels directly to the gear. A vanilla anvil can discard the extra levels on transfer. |
+| **Effect may be capped** | Check whether the enchantment gives an additional benefit above its normal maximum. |
+| **Piercing may fail** | Choose level 127 or lower. Test projectile behavior in your pack before enabling higher levels. |
+| **Fish may never bite** | Use Lure V or lower. In vanilla fishing, Lure VI or higher keeps resetting the wait for a bite. |
 | **XP too high** | The game cannot represent the exact balance after payment. Reduce the player's unusually large XP balance before trying again. |
-| **Starforge prices or access changed** | Reopen the menu for a fresh quote and current permissions. |
+| **Settings changed** | Reopen the menu for a fresh quote and current permissions. |
 
 ## Check the list
 
-1. Search for the full ID on a book, for example `neoveinminer:vein_mine`.
+1. Insert a plain book. Search for the full ID, for example `neoveinminer:vein_mine`. A search with a colon matches from the start of the ID. Hover over a result to confirm the full ID.
 2. If it appears on the book, try an unenchanted pickaxe. A difference points to item support.
-3. If it is missing on both, check that the server loaded the mod or datapack and that the ID belongs to [the offered tag](../ENCHANTMENTS.md).
-4. Check the server log for missing references, reload the datapack and reopen the table.
+3. If it is missing on both, check the ID length. Starforge skips IDs longer than 256 characters, including the namespace and colon. The search field accepts up to 256 characters.
+4. Check that the server loaded the mod or datapack and that the ID belongs to [the offered tag](../ENCHANTMENTS.md). Check the server log for missing references, reload the datapack and reopen the table.
 
 ## Test an unlock
 
@@ -40,7 +59,7 @@ Use [the quest example](../COOKBOOK.md#gate-vein-mine-with-a-quest) with NeoVein
 3. Keep the preview open. From the server console run `tag PlayerName remove pack.miner` with the buyer's name.
 4. Click **Enchant**. The book, XP and diamonds should stay unchanged. Reopen the table to see the lock again.
 
-If access remains, check for another grant from [a script](../KUBEJS.md) or [Java listener](../JAVA_API.md). If everyone is locked out, search the server log for `Starforge purchases disabled` and the failing `access.unlockRules` entry.
+If access remains, check for another grant from [a script](../KUBEJS.md) or [Java listener](../JAVA_API.md). If everyone is locked out, search the server log for `Starforge purchases disabled`. The message identifies the setting or list entry to correct.
 
 ## Check which config loaded
 

@@ -53,7 +53,7 @@ final class TableBlockTests {
         }));
         found.sort(null);
         eq(h, found, List.of("minecraft:block=enchanting_table", "minecraft:block_entity_type=enchanting_table", "minecraft:item=enchanting_table",
-            "minecraft:menu=enchanting_table"), "registered");
+            "minecraft:menu=enchanting_table", "neoforge:attachment_types=menu_recovery"), "registered");
         h.assertTrue(Starforge.item.get().getBlock() == Starforge.block.get(), "item places another block");
         BlockState state = Starforge.block.get().defaultBlockState();
         h.assertTrue(state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && state.is(net.minecraft.tags.BlockTags.DRAGON_IMMUNE), "block tags");

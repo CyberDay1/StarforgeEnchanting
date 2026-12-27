@@ -81,8 +81,10 @@ in `event.enchantmentId`, keep the original ID, such as `minecraft:efficiency`.
 
 ## The `StarforgeEvents.access` event
 
-The server checks enabled gates when the menu opens and checks the gates
-needed for the selected purchase again before payment.
+The server checks enabled gates when the menu opens. Preview events for
+`ENCHANTMENT` skip IDs that aren't registered on the server. A registered
+enchantment can still trigger a check even if the table doesn't offer it.
+The server checks the gates needed for the selected purchase again before payment.
 
 | Property or method | Meaning |
 |---|---|
@@ -122,5 +124,5 @@ below level 30, so access to extra levels may change between purchases.
   listener can each grant the same gate. If two conditions must both hold,
   check them together and remove competing grants for that gate.
 - **The callback runs more than once.** Opening a menu can check every
-  locked enchantment. Keep the listener fast. Never consume items, charge
+  registered locked enchantment. Keep the listener fast. Never consume items, charge
   XP or issue rewards here. A check can run without a purchase.

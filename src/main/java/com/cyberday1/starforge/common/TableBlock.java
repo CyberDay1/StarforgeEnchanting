@@ -33,7 +33,7 @@ import net.minecraft.world.level.block.RenderShape;
 public final class TableBlock extends BaseEntityBlock {
     /** Height of the cloth, in pixels. */
     public static final int TOP = 12;
-    /** Plinth, body, tabletop, and the four posts up to the top of the block; the horn tips above that are only drawn. */
+    /** Plinth, body, tabletop and four corner posts up to the horn tips. */
     private static final VoxelShape SHAPE = Shapes.or(
         Block.box(0, 0, 0, 16, 2, 16), Block.box(1, 2, 1, 15, 9, 15), Block.box(0, 6, 0, 16, TOP, 16),
         Block.box(0, TOP, 0, 3, 16, 3), Block.box(13, TOP, 0, 16, 16, 3), Block.box(0, TOP, 13, 3, 16, 16), Block.box(13, TOP, 13, 16, 16, 16));

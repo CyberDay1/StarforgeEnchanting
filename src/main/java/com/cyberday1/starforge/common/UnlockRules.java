@@ -4,6 +4,7 @@ import com.cyberday1.starforge.adapter.Mc;
 import com.cyberday1.starforge.api.StarforgeAccessEvent;
 import com.cyberday1.starforge.api.StarforgeAccessEvent.Gate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -11,7 +12,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,13 +26,28 @@ public final class UnlockRules {
     private static final String EXTRA = "overenchanting";
     private static final Predicate<ServerPlayer> EVENT_ONLY = player -> false;
     private final Map<String, Predicate<ServerPlayer>> rules;
-    private final Set<String> enchantments;
+    private final Map<ResourceKey<Enchantment>, String> enchantments;
 
     public static boolean validId(String id) {
         return id.length() <= TableAccess.MAX_ID_LENGTH && ID.matcher(id).matches();
     }
 
-    public UnlockRules(boolean general, boolean extra, Set<String> locked, List<?> lines) {
+    /** Validate before deduplicating so the log points to the original TOML entry. */
+    public static Set<String> lockedIds(Collection<?> locked) {
+        Set<String> ids = new HashSet<>();
+        int index = 0;
+        for (Object value : locked) {
+            index++;
+            if (!(value instanceof String id) || !validId(id)) {
+                throw new IllegalArgumentException("access.lockedEnchantments entry " + index
+                    + " - Expected an enchantment ID such as 'minecraft:fortune'");
+            }
+            ids.add(id);
+        }
+        return Set.copyOf(ids);
+    }
+
+    public UnlockRules(boolean general, boolean extra, Collection<?> locked, List<?> lines) {
         Map<String, Predicate<ServerPlayer>> parsed = new HashMap<>();
         for (int i = 0; i < lines.size(); i++) {
             try {
@@ -53,16 +72,27 @@ public final class UnlockRules {
         if (extra) {
             parsed.putIfAbsent(EXTRA, EVENT_ONLY);
         }
-        for (String id : locked) {
+        for (String id : lockedIds(locked)) {
             parsed.putIfAbsent(id, EVENT_ONLY);
         }
         Set<String> ids = new HashSet<>(parsed.keySet());
         ids.remove(GENERAL);
         ids.remove(EXTRA);
         if (ids.size() > TableAccess.MAX_LOCKS) {
-            throw new IllegalArgumentException("Too many locked enchantments");
+            throw new IllegalArgumentException("access.lockedEnchantments and access.unlockRules exceed "
+                + TableAccess.MAX_LOCKS + " distinct enchantments");
         }
-        enchantments = Set.copyOf(ids);
+        // Parse names once per config load. Keys can be looked up against any world's current registry.
+        Map<ResourceKey<Enchantment>, String> keys = new HashMap<>();
+        for (String id : ids) {
+            //? if >=26 {
+            /*var name = net.minecraft.resources.Identifier.parse(id);
+            *///?} else {
+            var name = net.minecraft.resources.ResourceLocation.parse(id);
+            //?}
+            keys.put(ResourceKey.create(Registries.ENCHANTMENT, name), id);
+        }
+        enchantments = Map.copyOf(keys);
         rules = Map.copyOf(parsed);
     }
 
@@ -88,7 +118,7 @@ public final class UnlockRules {
                    : player -> checks.stream().anyMatch(check -> check.test(player));
     }
 
-    Set<String> enchantments() {
+    Map<ResourceKey<Enchantment>, String> enchantments() {
         return enchantments;
     }
 

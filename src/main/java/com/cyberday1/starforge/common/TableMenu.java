@@ -3,6 +3,7 @@ package com.cyberday1.starforge.common;
 import com.cyberday1.starforge.Starforge;
 import com.cyberday1.starforge.adapter.Mc;
 import com.cyberday1.starforge.neoforge.ServerConfig;
+import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -22,11 +23,29 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.CommonHooks;
 import org.jetbrains.annotations.Nullable;
 
 /** Each player has a private input. Only the diamond slot belongs to the table. */
 public final class TableMenu extends AbstractContainerMenu {
+    public enum Rejection {
+        NONE(""), PAYMENT_CHANGED("payment_changed"), SETTINGS_CHANGED("settings_changed"),
+        BALANCE("payment_failed"), ITEM_REFUSED("item_refused");
+
+        // Three low bits identify the reason. The other 13 distinguish attempts on the same input.
+        private static final int REASON_MASK = 0b111;
+        private static final Rejection[] VALUES = values();
+        public final String key;
+
+        Rejection(String key) {
+            this.key = key;
+        }
+    }
+
     public static final int INPUT = 0;
     public static final int DIAMONDS = 1;
     public static final int INVENTORY = 2;
@@ -47,7 +66,9 @@ public final class TableMenu extends AbstractContainerMenu {
     /** Null on the client. */
     private final @Nullable TableBlockEntity table;
     private final SimpleContainer payment;
+    private @Nullable ItemStack lastOffhand;
     private final DataSlot revision = addDataSlot(DataSlot.standalone());
+    private final DataSlot rejection = addDataSlot(DataSlot.standalone());
     private final SimpleContainer input = new SimpleContainer(1) {
         private ItemStack previous = ItemStack.EMPTY;
 
@@ -59,6 +80,7 @@ public final class TableMenu extends AbstractContainerMenu {
             if (table != null && current != previous) {
                 previous = current;
                 revision.set((short) (revision.get() + 1)); // Vanilla menu data travels as a signed short.
+                rejection.set(0);
             }
         }
     };
@@ -68,7 +90,11 @@ public final class TableMenu extends AbstractContainerMenu {
     }
 
     TableMenu(int id, Inventory inventory, ServerPlayer owner, TableBlockEntity table) {
-        this(id, inventory, owner, table, ServerConfig.pricing(), TableAccess.resolve(owner));
+        this(id, inventory, owner, table, ServerConfig.policy());
+    }
+
+    private TableMenu(int id, Inventory inventory, ServerPlayer owner, TableBlockEntity table, ServerConfig.Policy policy) {
+        this(id, inventory, owner, table, policy.pricing(), TableAccess.resolve(owner, policy.access()));
     }
 
     private TableMenu(int id, Inventory inventory, Player owner, @Nullable TableBlockEntity table, Pricing pricing, TableAccess access) {
@@ -101,6 +127,29 @@ public final class TableMenu extends AbstractContainerMenu {
     /** The shared stack shown in this menu's payment slot. */
     public ItemStack diamonds() {
         return payment.getItem(0);
+    }
+
+    // The offhand is spendable but has no slot in this menu. Track changes from other mods too.
+    private void syncOffhand() {
+        if (table != null && owner instanceof ServerPlayer player && !player.isRemoved()) {
+            ItemStack stack = player.getOffhandItem();
+            if (lastOffhand == null || !ItemStack.matches(lastOffhand, stack)) {
+                lastOffhand = stack.copy();
+                Mc.syncOffhand(player);
+            }
+        }
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        syncOffhand();
+    }
+
+    @Override
+    public void sendAllDataToRemote() {
+        super.sendAllDataToRemote();
+        syncOffhand();
     }
 
     void writeSettings(RegistryFriendlyByteBuf buffer) {
@@ -149,6 +198,23 @@ public final class TableMenu extends AbstractContainerMenu {
         return revision.get();
     }
 
+    /** The rejection belongs to this viewer and input, even when several players share a table. */
+    public int rejectionStamp() {
+        return rejection.get();
+    }
+
+    public Rejection rejection() {
+        int id = rejectionStamp() & Rejection.REASON_MASK;
+        return id < Rejection.VALUES.length ? Rejection.VALUES[id] : Rejection.NONE;
+    }
+
+    private boolean reject(Rejection reason) {
+        // Multiple replies can arrive between frames. Keep the sequence in the signed menu short.
+        int next = (rejectionStamp() & ~Rejection.REASON_MASK) + (Rejection.REASON_MASK + 1);
+        rejection.set((short) (next | reason.ordinal()));
+        return false;
+    }
+
     // ---------------------------------------------------------------- buying
 
     /** A client's request. Only for the table it has open now. */
@@ -183,34 +249,40 @@ public final class TableMenu extends AbstractContainerMenu {
             return false;
         }
         // A menu snapshot is a preview. Revoked grants and changed prices must take effect before payment.
-        if (!pricing.equals(ServerConfig.pricing()) || !TableAccess.allows(player, ask.enchantment(), to > Pricing.normalMax(ench))) {
-            player.sendSystemMessage(Component.translatable("starforge_enchanting.settings_changed"));
-            return false;
+        var policy = ServerConfig.policy();
+        if (!pricing.equals(policy.pricing()) || !TableAccess.allows(player, policy.access(), ask.enchantment(), to > Pricing.normalMax(ench))) {
+            return reject(Rejection.SETTINGS_CHANGED);
         }
         Rules.Quote quote = quote(ench, on, to);
         int shared = fromTable(quote);
-        // A second viewer may have withdrawn diamonds since the click. Never silently raise the buyer's share.
-        if (!quote.affordable() || ask.fromTable() < 0 || (!quote.free() && shared < ask.fromTable())) {
+        BuyPayload.Payment shown = ask.payment();
+        if (shown.fromTable() < 0) {
             return false;
         }
-        ItemStack out = Rules.enchanted(stack, ench, to);
-        if (out.isEmpty()) {
-            return false;
+        // Prices are fixed for this menu. Only a mode change or withdrawal can raise the buyer's share.
+        if (!quote.free() && (shown.free() || shared < shown.fromTable())) {
+            return reject(Rejection.PAYMENT_CHANGED);
+        }
+        if (!quote.affordable()) {
+            return reject(Rejection.BALANCE);
+        }
+        // The item can mutate its argument or return a different item. Only commit a valid result.
+        List<EnchantmentInstance> enchantments = List.of(new EnchantmentInstance(ench, to));
+        ItemStack out = stack.getItem().applyEnchantments(stack.copy(), enchantments);
+        if (out == null || out.getCount() != 1 || Rules.levelOn(out, ench) != to) {
+            return reject(Rejection.ITEM_REFUSED);
         }
         if (!quote.free()) {
             if (quote.points() != 0 && !Experience.take(player, quote.points())) {
-                return false;
+                return reject(Rejection.BALANCE);
             }
             if (shared > 0) {
                 payment.removeItem(0, shared);
             }
-            int offhandCount = player.getOffhandItem().getCount();
             Rules.takeDiamonds(player, quote.diamonds() - shared);
-            if (player.getOffhandItem().getCount() != offhandCount) {
-                Mc.syncOffhand(player);
-            }
         }
         input.setItem(0, out);
+        CommonHooks.onPlayerEnchantItem(player, out, enchantments);
         player.awardStat(Stats.ENCHANT_ITEM);
         Mc.enchantedItem(player, out, to - on);
         level.playSound(null, table.getBlockPos(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1, level.getRandom().nextFloat() * 0.1F + 0.9F);
@@ -233,7 +305,7 @@ public final class TableMenu extends AbstractContainerMenu {
         }
     }
 
-    /** Also closes on death, so the item drops at the body and not at respawn. */
+    /** Close on death so private items follow the inventory rule in effect at the body. */
     @Override
     public boolean stillValid(Player who) {
         // The client has no table reference and defers to the server.
@@ -249,16 +321,30 @@ public final class TableMenu extends AbstractContainerMenu {
             ItemStack carried = getCarried();
             setCarried(ItemStack.EMPTY);
             giveBack(p, carried);
+            // Returned items can merge into the offhand, even back to its pre-open count.
+            syncOffhand();
         }
         super.removed(who);
     }
 
-    /** Into the inventory if that will be kept, else (or if full) onto the ground. */
-    private static void giveBack(ServerPlayer player, ItemStack stack) {
-        boolean leaving = player.isRemoved() && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION;
+    /** Follow the player's death rules, dropping any inventory overflow at their feet. */
+    public static void giveBack(ServerPlayer player, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        // Immediate respawn can remove the old player before the next menu tick. Its inventory
+        // is still copied to the replacement player when keepInventory is enabled.
+        Entity.RemovalReason reason = player.getRemovalReason();
+        boolean died = player.isDeadOrDying() || reason == Entity.RemovalReason.KILLED;
+        boolean keep = died ? Mc.keepsInventoryOnDeath(player)
+            : !player.isRemoved() || reason == Entity.RemovalReason.CHANGED_DIMENSION;
+        // Vanilla's vanishing check only visits inventory slots, so apply it to both private stacks here.
+        if (died && !keep && EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP)) {
+            return;
+        }
         Inventory inventory = player.getInventory();
         // Creative add() discards overflow, so give it only as much as the chosen slot can hold.
-        while (!stack.isEmpty() && !leaving && !player.isDeadOrDying()) {
+        while (!stack.isEmpty() && keep) {
             int slot = inventory.getSlotWithRemainingSpace(stack);
             if (slot < 0) {
                 slot = inventory.getFreeSlot();
@@ -318,7 +404,18 @@ public final class TableMenu extends AbstractContainerMenu {
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return Rules.acceptsInput(level, stack);
+            if (!Rules.acceptsInput(level, stack)) {
+                return false;
+            }
+            if (!hasItem() || stack.getCount() <= getMaxStackSize(stack) || !owner.hasInfiniteMaterials()) {
+                return true;
+            }
+            // A hotkey swap splits one off the stack, then Creative inventory.add discards any overflow.
+            // The split itself makes room if the old input can stack with the remainder.
+            Inventory inventory = owner.getInventory();
+            return inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(getItem()) >= 0
+                || (stack.isStackable() && stack.getCount() <= inventory.getMaxStackSize(stack)
+                    && ItemStack.isSameItemSameComponents(stack, getItem()));
         }
 
         @Override

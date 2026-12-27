@@ -3,6 +3,7 @@ package com.cyberday1.starforge.test;
 import static com.cyberday1.starforge.test.GameTestSupport.INPUT;
 import static com.cyberday1.starforge.test.GameTestSupport.ask;
 import static com.cyberday1.starforge.test.GameTestSupport.click;
+import static com.cyberday1.starforge.test.GameTestSupport.deposit;
 import static com.cyberday1.starforge.test.GameTestSupport.eq;
 import static com.cyberday1.starforge.test.GameTestSupport.fund;
 import static com.cyberday1.starforge.test.GameTestSupport.holder;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -34,6 +36,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEnchantItemEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -176,6 +180,56 @@ final class EnchantmentTests {
         });
     }
 
+    static void itemHooks(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            TableMenu m = menu(h, p);
+            fund(p, 1000, 5);
+            deposit(h, p, 1);
+            ItemStack original = tool(h, StarforgeTestMod.HOOK.get(), Enchantments.EFFICIENCY, 1, Enchantments.UNBREAKING, 2);
+            insert(h, p, original.copy());
+            ItemStack input = m.item();
+            int revision = m.inputRevision();
+            List<PlayerEnchantItemEvent> events = new ArrayList<>();
+            Consumer<PlayerEnchantItemEvent> listener = event -> {
+                if (event.getEntity() == p) {
+                    h.assertTrue(event.getEnchantedItem() == m.item(), "event before input replacement");
+                    eq(h, Experience.points(p) + "/" + Rules.diamonds(p) + "/" + m.diamonds().getCount(), "360/2/0", "payment at event");
+                    events.add(event);
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(PlayerEnchantItemEvent.class, listener);
+            try {
+                // The fixture returns an empty stack, the wrong level and two items, respectively.
+                for (int to : List.of(2, 3, 4)) {
+                    ask(h, p, Enchantments.EFFICIENCY, 1, to);
+                    eq(h, m.rejection(), TableMenu.Rejection.ITEM_REFUSED, "missing item refusal at " + to);
+                    h.assertTrue(ItemStack.matches(original, m.item()) && m.inputRevision() == revision, "hook changed input at " + to);
+                    eq(h, Experience.points(p) + "/" + Rules.diamonds(p) + "/" + m.diamonds().getCount(), "1000/5/1", "charged at " + to);
+                    eq(h, events.size(), 0, "event on refusal at " + to);
+                }
+                ask(h, p, Enchantments.EFFICIENCY, 1, 5);
+                h.assertTrue(ItemStack.matches(input, original), "hook mutated original stack");
+                h.assertTrue(m.item().is(Items.DIAMOND_PICKAXE) && m.item().getCount() == 1, "lost hook transformation");
+                eq(h, level(h, m.item(), Enchantments.EFFICIENCY), 5, "transformed level");
+                eq(h, level(h, m.item(), Enchantments.UNBREAKING), 2, "lost previous enchantment");
+                ask(h, p, Enchantments.EFFICIENCY, 1, 5);
+                eq(h, events.size(), 1, "successful purchase and stale retry");
+                var applied = events.getFirst().getEnchantments();
+                eq(h, applied.size(), 1, "event included unrelated enchantments");
+                //? if >=26 {
+                /*eq(h, applied.getFirst().enchantment(), holder(h, Enchantments.EFFICIENCY), "event enchantment");
+                eq(h, applied.getFirst().level(), 5, "event level");
+                *///?} else {
+                eq(h, applied.getFirst().enchantment, holder(h, Enchantments.EFFICIENCY), "event enchantment");
+                eq(h, applied.getFirst().level, 5, "event level");
+                //?}
+            } finally {
+                NeoForge.EVENT_BUS.unregister(listener);
+            }
+        });
+    }
+
     /** The first six are present in every supported NeoVeinminer build. Later releases add more and raise some caps. */
     static void neoVeinminerOffered(GameTestHelper h) {
         record Target(String name, Item suitable, Item unsuitable) {}
@@ -198,9 +252,19 @@ final class EnchantmentTests {
             new Target("preservation", Items.CROSSBOW, Items.IRON_HELMET),
             new Target("wayback", Items.COMPASS, Items.IRON_PICKAXE),
             new Target("flock", Items.SHEARS, Items.IRON_SWORD),
+            new Target("sure_grip", Items.IRON_LEGGINGS, Items.IRON_HELMET),
+            new Target("airbrake", Items.ELYTRA, Items.IRON_PICKAXE),
+            new Target("bulwark", Items.SHIELD, Items.IRON_SWORD),
+            new Target("heel", Items.WOLF_ARMOR, Items.IRON_CHESTPLATE),
+            new Target("retreat", Items.WOLF_ARMOR, Items.IRON_CHESTPLATE),
+            new Target("smothering", Items.IRON_CHESTPLATE, Items.IRON_HELMET),
             //? if >=26 {
             /*new Target("short_grip", Items.IRON_SPEAR, Items.TRIDENT),
             new Target("brace", Items.IRON_SPEAR, Items.MACE),
+            new Target("air_reserves", Items.IRON_NAUTILUS_ARMOR, Items.IRON_HELMET),
+            // Harnesses moved into a color collection in 26.2.
+            new Target("mooring", net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                net.minecraft.resources.Identifier.withDefaultNamespace("white_harness")), Items.IRON_PICKAXE),
             *///?}
             new Target("concussion", Items.MACE, Items.IRON_SWORD),
             new Target("recall", Items.TRIDENT, Items.MACE)
