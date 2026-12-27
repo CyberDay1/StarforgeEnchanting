@@ -45,7 +45,7 @@ For an enchantment with a normal cap of V, a base price of 37 XP and 3 diamonds,
 
 ![A custom pack previews Vein Mine VII on a blank book at 297 XP and 25 diamonds.](assets/images/extra-levels.png)
 
-Here the same prices apply to a **blank book**. Five normal levels cost 185 XP and 15 diamonds. Two extra levels bring the total to 297 XP and 25 diamonds. The shared slot pays 24 diamonds and the player supplies one. [How mods handle extra levels](COMPATIBILITY.md#neoveinminer).
+Here the same prices apply to a **blank book**. Five normal levels cost 185 XP and 15 diamonds. Two extra levels bring the total to 297 XP and 25 diamonds. The shared slot pays 24 diamonds and the player supplies one. [How mods handle extra levels](COMPATIBILITY.md#neoenchants).
 
 ## Access controls
 
@@ -64,7 +64,7 @@ Use [unlock rules](UNLOCKS.md) to grant purchases through vanilla tags and advan
 | `requireOverenchantingAccess` | `false` | `OVERENCHANTING` for a target above the loaded maximum |
 | `unlockRules` | `[]` | One [rule per target](UNLOCKS.md) using `any` or `all` |
 
-All applicable gates must pass. For instance, with both switches enabled and `lockedEnchantments = ["minecraft:fortune", "neoveinminer:vein_mine"]`, a player buying Fortune IV above a cap of III needs the general grant, the Fortune grant and the extra-level grant. A grant cannot increase the configured cap.
+All applicable gates must pass. For instance, with both switches enabled and `lockedEnchantments = ["minecraft:fortune", "neoenchants:vein_mine"]`, a player buying Fortune IV above a cap of III needs the general grant, the Fortune grant and the extra-level grant. A grant cannot increase the configured cap.
 
 Supply exact, lowercase namespaced IDs, up to 256 characters each. If the two lists contain more than 1,024 unique enchantment IDs combined, Starforge blocks purchases until you shorten the list. **A matching rule, server script or Java listener can each grant the same gate.** Remove other grants for that target if you want its config rule to be mandatory.
 

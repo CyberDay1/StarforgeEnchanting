@@ -43,14 +43,14 @@ If the server declines a payment, the right panel explains why and confirms that
 
 ## Check the list
 
-1. Insert a plain book. Search for the full ID, for example `neoveinminer:vein_mine`. A search with a colon matches from the start of the ID. Hover over a result to confirm the full ID.
+1. Insert a plain book. Search for the full ID, for example `neoenchants:vein_mine`. A search with a colon matches from the start of the ID. Hover over a result to confirm the full ID.
 2. If it appears on the book, try an unenchanted pickaxe. A difference points to item support.
 3. If it is missing on both, check the ID length. Starforge skips IDs longer than 256 characters, including the namespace and colon. The search field accepts up to 256 characters.
 4. Check that the server loaded the mod or datapack and that the ID belongs to [the offered tag](../ENCHANTMENTS.md). Check the server log for missing references, reload the datapack and reopen the table.
 
 ## Test an unlock
 
-Use [the quest example](../COOKBOOK.md#gate-vein-mine-with-a-quest) with NeoVeinminer installed. Start with a player who lacks `pack.miner` and has enough XP and diamonds to buy Vein Mine I.
+Use [the quest example](../COOKBOOK.md#gate-vein-mine-with-a-quest) with NeoEnchants installed. Start with a player who lacks `pack.miner` and has enough XP and diamonds to buy Vein Mine I.
 
 ![The row shows Locked and the preview explains that Vein Mine has not been unlocked.](../assets/images/locked.png)
 

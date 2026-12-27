@@ -125,7 +125,7 @@ extraLevels = 1
 [access]
 requireEnchantingAccess = true
 requireOverenchantingAccess = true
-lockedEnchantments = ["minecraft:fortune", "neoveinminer:vein_mine"]
+lockedEnchantments = ["minecraft:fortune", "neoenchants:vein_mine"]
 unlockRules = []
 ```
 

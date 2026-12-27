@@ -109,7 +109,7 @@ public final class TableSelection {
         }
         Component name = Rules.name(ench);
         String display = name.getString();
-        // An untranslated key can contain the entire namespace, e.g. enchantment.neoveinminer.smelter.
+        // An untranslated key can contain the entire namespace, e.g. enchantment.neoenchants.smelter.
         if (name.getContents() instanceof TranslatableContents translation && display.equals(translation.getKey())) {
             return false;
         }

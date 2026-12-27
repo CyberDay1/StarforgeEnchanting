@@ -64,7 +64,7 @@ public final class ServerConfig {
         OVERENCHANTING = b.comment("Require an OVERENCHANTING grant for levels above the loaded maximum.")
             .define("requireOverenchantingAccess", false, Objects::nonNull);
         LOCKED = b.comment("Require a separate ENCHANTMENT grant for each listed ID. Up to " + TableAccess.MAX_LOCKS + " IDs.",
-                "Example: [\"minecraft:fortune\", \"neoveinminer:vein_mine\"]")
+                "Example: [\"minecraft:fortune\", \"neoenchants:vein_mine\"]")
             .define("lockedEnchantments", List.of(), Objects::nonNull);
         UNLOCKS = b.comment("Each rule locks its target automatically. Use one string per target.",
                 "Format: <enchanting | overenchanting | enchantment ID> <any | all> <conditions...>",

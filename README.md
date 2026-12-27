@@ -35,7 +35,7 @@ Place the table and right-click it. You can leave the diamond slot empty and pay
 
 - Each added level costs **160 XP points and one diamond**. Bookshelves have no effect on the price or selection.
 - Starforge follows the loaded enchantment limits. Extra levels and access restrictions start off.
-- The default list follows `#minecraft:in_enchanting_table`. Other mods can contribute enchantments through tags, including [Vein Mine from NeoVeinminer](docs/assets/images/vein-mine.png).
+- The default list follows `#minecraft:in_enchanting_table`. Other mods can contribute enchantments through tags, including [Vein Mine from NeoEnchants](docs/assets/images/vein-mine.png).
 - Every build supports config rules and the Java event. KubeJS integration is available on 1.21.1 and 26.1.2.
 
 See the [configuration cookbook](docs/COOKBOOK.md) for examples and [Development](DEVELOPMENT.md) for builds and GameTests.

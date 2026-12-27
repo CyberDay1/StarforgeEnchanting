@@ -47,7 +47,7 @@ To run a subset, set `STARFORGE_TESTS` to a registered test name prefix. For exa
 STARFORGE_TESTS=diamond_ ./gradlew :1.21.1-neoforge:runGameTestServer
 ```
 
-For NeoVeinminer coverage, install the matching NeoVeinminer jar in the project's `run-gametest/mods/` folder. Starforge registers the extra cases automatically. Set `STARFORGE_WITH_NVM=1` to fail the run if NeoVeinminer is missing.
+For NeoEnchants coverage, install the matching NeoEnchants jar in the project's `run-gametest/mods/` folder. Starforge runs the search and purchase tests automatically. With the default NeoEnchants settings, they cover all 20 enchantments on 1.21.1 and all 24 on 26.x. Set `STARFORGE_WITH_NEOENCHANTS=1` to fail the run if NeoEnchants is missing.
 
 The `autosave` tests serialize a player with Starforge open and load the save into a fresh test login. They check the upgraded item, cursor, shared payment, XP, a second login, a normal close and overflow with a full inventory. The `offhand_payment` test also places a diamond in an armor slot to verify that both the quote and the payment skip it.
 
@@ -57,7 +57,7 @@ The `vanishing` test compares cursed items in the input and on the cursor with a
 
 Use matching client and server builds. Starforge 1.0.1 sends the displayed payment terms over protocol 5. For automated screen input, use `InputConstants.MOUSE_BUTTON_LEFT` and `InputConstants.MOUSE_BUTTON_RIGHT` from the target client. The numeric values changed in 26.3.
 
-1. Insert a book, drag the scrollbar and search for `@neoveinminer`. Check that clicking in the query preserves it and right-clicking clears it.
+1. Insert a book, drag the scrollbar and search for `@neoenchants`. Check that clicking in the query preserves it and right-clicking clears it.
 2. With default prices, select Vein Mine V. Confirm the preview shows 800 XP and five diamonds.
 3. Withdraw shared diamonds between drawing the price and handling the click. Verify the server rejects the old split without charging, even when the player can cover the difference. Only the buyer's price panel should show **Your cost changed** and **Nothing was spent.** Check that chat stays clear.
 4. Select the enchantment again and confirm the new price replaces the message. Double-click Enchant and verify one enchanted book and one charge.
@@ -89,7 +89,7 @@ try {
 }
 ```
 
-The three Starforge cases cover rule validation, either condition unlocking the table, and both conditions unlocking Efficiency. They also revoke progress while the menu is open and check the exact XP and diamond charges. NeoVeinminer adds a fourth case for Vein Mine. Restore the previous config or remove the test copy before running the default suite again.
+The three Starforge cases cover rule validation, either condition unlocking the table, and both conditions unlocking Efficiency. They also revoke progress while the menu is open and check the exact XP and diamond charges. NeoEnchants adds a fourth case for Vein Mine. Restore the previous config or remove the test copy before running the default suite again.
 
 The validation case loads malformed TOML values and sections in memory. Expect 36 `Starforge purchases disabled` diagnostics during this test. The test restores the original configuration and checks that a repaired policy allows purchases again.
 

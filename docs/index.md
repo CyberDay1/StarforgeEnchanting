@@ -34,6 +34,6 @@ Going from Efficiency III to V adds two levels, so the default price is **320 XP
 
 ![A book with Vein Mine V selected. The table shows 800 XP points and five diamonds.](assets/images/vein-mine.png)
 
-This example uses [NeoVeinminer](COMPATIBILITY.md#neoveinminer). To try the table with just Starforge, start with [Protection on a book](guides/getting-started.md#enchant-a-book).
+This example uses [NeoEnchants](COMPATIBILITY.md#neoenchants). To try the table with just Starforge, start with [Protection on a book](guides/getting-started.md#enchant-a-book).
 
 [All guides](START_HERE.md) · [Troubleshooting](guides/testing.md)

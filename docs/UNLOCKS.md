@@ -13,7 +13,7 @@ All five versions support [this ready-to-use config](advancements-and-tags/starf
 unlockRules = [
     "enchanting any advancement:minecraft:story/enter_the_nether tag:pack.enchanting",
     "minecraft:efficiency any advancement:minecraft:story/mine_diamond",
-    "neoveinminer:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
+    "neoenchants:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
     "overenchanting any advancement:minecraft:end/kill_dragon"
 ]
 ```
@@ -26,7 +26,7 @@ Each line locks its target automatically. You can leave both access switches off
 |---|---|
 | Ordinary table purchases | Enter the Nether **or** receive the `pack.enchanting` player tag |
 | Efficiency | Also complete the Diamonds! advancement |
-| NeoVeinminer’s Vein Mine | Also complete Diamonds! **and** have the `pack.miner` tag |
+| Vein Mine from NeoEnchants | Also complete Diamonds! **and** have the `pack.miner` tag |
 | Levels above the loaded cap | Also complete the dragon kill advancement |
 
 All applicable lines must pass. A player with general access and the dragon advancement still needs the Vein Mine conditions to buy Vein Mine VI. An advancement can come from vanilla, a mod or a datapack. A missing advancement counts as incomplete. Tags are exact, case-sensitive player tags set by the vanilla `/tag` command.

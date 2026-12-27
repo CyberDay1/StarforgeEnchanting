@@ -125,23 +125,23 @@ final class EnchantmentTests {
         h.succeed();
     }
 
-    static void searchNeoVeinminer(GameTestHelper h) {
+    static void searchNeoEnchants(GameTestHelper h) {
         TableSelection selection = new TableSelection();
         selection.refresh(h.getLevel(), new ItemStack(Items.BOOK), 1);
-        List<Holder<Enchantment>> mod = selection.offers().stream().filter(e -> Rules.id(e).startsWith("neoveinminer:")).toList();
-        h.assertTrue(mod.size() >= 6, "missing NeoVeinminer offers");
-        for (String query : List.of("@neo", "@NeoVeinminer", "neoveinminer:")) {
+        List<Holder<Enchantment>> mod = selection.offers().stream().filter(e -> Rules.id(e).startsWith("neoenchants:")).toList();
+        h.assertTrue(!mod.isEmpty(), "missing NeoEnchants offers");
+        for (String query : List.of("@neo", "@NeoEnchants", "neoenchants:")) {
             selection.search(query);
             eq(h, selection.offers(), mod, "mod matches for " + query);
         }
-        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", "neoveinminer:vein_mine", "@neoveinminer vein", "@NeO  VeIn")) {
+        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", "neoenchants:vein_mine", "@neoenchants vein", "@NeO  VeIn")) {
             selection.search(query);
-            eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoveinminer:vein_mine"), "matches for " + query);
+            eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoenchants:vein_mine"), "matches for " + query);
         }
         selection.search("@minecraft vein");
         h.assertTrue(selection.offers().isEmpty(), "mod search crossed namespaces");
         selection.search("@neo Ender Pull");
-        eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoveinminer:ender_pull"), "hyphenated name");
+        eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoenchants:ender_pull"), "hyphenated name");
         h.succeed();
     }
 
@@ -230,22 +230,16 @@ final class EnchantmentTests {
         });
     }
 
-    /** The first six are present in every supported NeoVeinminer build. Later releases add more and raise some caps. */
-    static void neoVeinminerOffered(GameTestHelper h) {
+    /** Exercise all NeoEnchants purchases available for this Minecraft version. */
+    static void neoEnchantsOffered(GameTestHelper h) {
         record Target(String name, Item suitable, Item unsuitable) {}
-        List<Target> targets = new ArrayList<>(List.of(
+        List<Target> targets = List.of(
             new Target("vein_mine", Items.IRON_PICKAXE, Items.IRON_AXE),
             new Target("lumberjack", Items.IRON_AXE, Items.IRON_PICKAXE),
             new Target("smelter", Items.IRON_PICKAXE, Items.IRON_HOE),
             new Target("ender_pull", Items.IRON_SWORD, Items.IRON_HELMET),
             new Target("harvester", Items.IRON_HOE, Items.IRON_SHOVEL),
-            new Target("intuition", Items.BOW, Items.IRON_BOOTS)
-        ));
-        // Check registration independently of the offer tag, so a missing tag entry fails the test.
-        Map<String, ResourceKey<Enchantment>> registered = new LinkedHashMap<>();
-        h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements()
-            .forEach(e -> registered.put(Rules.id(e), e.key()));
-        for (Target extra : List.of(
+            new Target("intuition", Items.BOW, Items.IRON_BOOTS),
             new Target("cavesight", Items.IRON_HELMET, Items.IRON_BOOTS),
             new Target("soft_step", Items.IRON_BOOTS, Items.IRON_HELMET),
             new Target("cultivator", Items.IRON_HOE, Items.IRON_PICKAXE),
@@ -268,17 +262,16 @@ final class EnchantmentTests {
             *///?}
             new Target("concussion", Items.MACE, Items.IRON_SWORD),
             new Target("recall", Items.TRIDENT, Items.MACE)
-        )) {
-            if (registered.containsKey("neoveinminer:" + extra.name())) {
-                targets.add(extra);
-            }
-        }
+        );
+        Map<String, ResourceKey<Enchantment>> registered = new LinkedHashMap<>();
+        h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements()
+            .forEach(e -> registered.put(Rules.id(e), e.key()));
         withPlayer(h, p -> {
             place(h, p);
             TableMenu m = menu(h, p);
             List<String> book = offeredIds(h, new ItemStack(Items.BOOK));
             for (Target target : targets) {
-                String id = "neoveinminer:" + target.name();
+                String id = "neoenchants:" + target.name();
                 h.assertTrue(book.contains(id), id + " missing on book: " + book);
                 ResourceKey<Enchantment> key = registered.get(id);
                 Holder<Enchantment> enchantment = holder(h, key);
@@ -330,7 +323,7 @@ final class EnchantmentTests {
                 h.assertTrue(ItemStack.matches(m.item(), bought), id + " changed after rejected request");
                 eq(h, Experience.points(p) + "/" + Rules.diamonds(p), (1000 - max * 160) + "/" + (5 - max), id + " total charge");
                 if (LOGGER.isInfoEnabled()) {
-                    LOGGER.info("STARFORGE-NVM bought {} {} on {}", id, max, target.suitable());
+                    LOGGER.info("STARFORGE-NEOENCHANTS bought {} {} on {}", id, max, target.suitable());
                 }
                 click(p, INPUT, 0, "QUICK_MOVE");
                 p.getInventory().clearContent();

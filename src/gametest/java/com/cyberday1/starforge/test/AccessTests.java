@@ -55,7 +55,7 @@ final class AccessTests {
     private AccessTests() {}
 
     private static final String EFFICIENCY_ID = "minecraft:efficiency";
-    private static final String VEIN_MINE_ID = "neoveinminer:vein_mine";
+    private static final String VEIN_MINE_ID = "neoenchants:vein_mine";
 
     /** Stand in for a progression mod for the lifetime of one test player. */
     private static final class Grants implements Consumer<StarforgeAccessEvent> {
@@ -136,7 +136,7 @@ final class AccessTests {
         }
         UnlockRules rules = new UnlockRules(false, false, locked, List.of("minecraft:fortune all tag:pack.miner"));
         Set<String> expected = new HashSet<>(Set.of("minecraft:mending"));
-        if (ModList.get().isLoaded("neoveinminer")) {
+        if (ModList.get().isLoaded("neoenchants")) {
             expected.add(VEIN_MINE_ID);
         }
         withPolicy(h, (p, grants) -> {
@@ -271,7 +271,7 @@ final class AccessTests {
             .filter(e -> VEIN_MINE_ID.equals(Rules.id(e))).findFirst().orElseThrow().key();
     }
 
-    static void policyNeoVeinminer(GameTestHelper h) {
+    static void policyNeoEnchants(GameTestHelper h) {
         ResourceKey<Enchantment> key = veinMineKey(h);
         Holder<Enchantment> vein = holder(h, key);
         withPolicy(h, (p, grants) -> {
@@ -518,7 +518,7 @@ final class AccessTests {
         });
     }
 
-    static void unlockNeoVeinminer(GameTestHelper h) {
+    static void unlockNeoEnchants(GameTestHelper h) {
         var key = veinMineKey(h);
         withPlayer(h, p -> {
             unlockTable(h, p);
@@ -545,8 +545,8 @@ final class AccessTests {
         kubejsAccess(h, Enchantments.EFFICIENCY, "pack.unlock.minecraft+efficiency", VEIN_MINE_ID);
     }
 
-    static void kubejsNeoVeinminer(GameTestHelper h) {
-        kubejsAccess(h, veinMineKey(h), "pack.unlock.neoveinminer+vein_mine", EFFICIENCY_ID);
+    static void kubejsNeoEnchants(GameTestHelper h) {
+        kubejsAccess(h, veinMineKey(h), "pack.unlock.neoenchants+vein_mine", EFFICIENCY_ID);
     }
 
     /** Only the installed server script can grant access here. No test listener is registered. */

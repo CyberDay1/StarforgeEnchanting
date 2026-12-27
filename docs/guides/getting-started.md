@@ -39,8 +39,8 @@ Place the Starforge Enchanting Table and right-click it. Leave one block of air 
 |---|---|
 | `protection` | Names or ID paths containing that word |
 | `@minecraft` | Enchantments with a namespace starting with `minecraft` |
-| `@neoveinminer vein mine` | A mod filter and name together |
-| `neoveinminer:vein_mine` | A match from the beginning of the full ID |
+| `@neoenchants vein mine` | A mod filter and name together |
+| `neoenchants:vein_mine` | A match from the beginning of the full ID |
 
 Search ignores case and treats spaces, underscores and hyphens alike. Hover over a result to see its full enchantment ID. Right-click the field or click **×** to clear it. **Enter** or **Esc** leaves the field and keeps the text. Scroll over the list or drag the scrollbar to see more results.
 

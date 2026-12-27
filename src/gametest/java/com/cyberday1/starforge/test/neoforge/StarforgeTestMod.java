@@ -66,7 +66,7 @@ public final class StarforgeTestMod {
 
     public StarforgeTestMod(IEventBus modBus) {
         ITEMS.register(modBus);
-        StarforgeTests.register(ModList.get().isLoaded("neoveinminer"));
+        StarforgeTests.register(ModList.get().isLoaded("neoenchants"));
         NeoForgeGameTests.register(modBus);
     }
 }

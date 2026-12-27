@@ -35,11 +35,11 @@ All five builds support [player tags and advancements](UNLOCKS.md) and the [Java
 
 To change prices or unlocks, edit the [server config](modpack-configuration.md#which-file-to-edit). Players receive the menu's settings when they open it.
 
-## NeoVeinminer
+## NeoEnchants
 
-With a matching NeoVeinminer build installed, put a book in the input and type `@neoveinminer`. Try `neoveinminer:vein_mine` for the specific enchantment. If it appears on the book but not on a tool, check the tool's support for Vein Mine.
+With a matching NeoEnchants build installed, put a book in the input and type `@neoenchants`. Try `neoenchants:vein_mine` for the specific enchantment. If it appears on the book but not on a tool, check the tool's support for Vein Mine.
 
-[Extra levels](modpack-configuration.md#prices-and-levels) raise the level stored on the item. Each mod controls how the level affects gameplay. The tested NeoVeinminer build reaches its 64-block limit at V. A higher stored level may give the same result.
+[Extra levels](modpack-configuration.md#prices-and-levels) raise the level stored on the item. Each mod controls how the level affects gameplay. With the default NeoEnchants settings, Vein Mine can break up to 64 connected blocks at V and 144 at X. The effective level also depends on the limits in `config/neoenchants.json`.
 
 ## Other mods and datapacks
 

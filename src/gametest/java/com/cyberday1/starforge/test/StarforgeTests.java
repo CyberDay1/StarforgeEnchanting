@@ -20,41 +20,41 @@ public final class StarforgeTests {
     }
 
     /** Filter at registration, so the GameTest runner counts only cases that actually run. */
-    public static void register(boolean neoVeinminer) {
-        if (!neoVeinminer && System.getenv("STARFORGE_WITH_NVM") != null) {
-            throw new IllegalStateException("STARFORGE_WITH_NVM requires NeoVeinminer");
+    public static void register(boolean neoEnchants) {
+        if (!neoEnchants && System.getenv("STARFORGE_WITH_NEOENCHANTS") != null) {
+            throw new IllegalStateException("STARFORGE_WITH_NEOENCHANTS requires NeoEnchants");
         }
         if ("1".equals(System.getenv("STARFORGE_TEST_UNLOCKS"))) {
             reg("unlocks_validation", AccessTests::unlockValidation);
             reg("unlocks_general", AccessTests::unlockGeneral);
             reg("unlocks_efficiency", AccessTests::unlockEfficiency);
-            if (neoVeinminer) {
-                reg("unlocks_neoveinminer", AccessTests::unlockNeoVeinminer);
+            if (neoEnchants) {
+                reg("unlocks_neoenchants", AccessTests::unlockNeoEnchants);
             }
         } else if ("1".equals(System.getenv("STARFORGE_TEST_KUBEJS"))) {
             if (!ModList.get().isLoaded("kubejs")) {
                 throw new IllegalStateException("STARFORGE_TEST_KUBEJS requires KubeJS");
             }
             reg("kubejs_efficiency", AccessTests::kubejsEfficiency);
-            if (neoVeinminer) {
-                reg("kubejs_neoveinminer", AccessTests::kubejsNeoVeinminer);
+            if (neoEnchants) {
+                reg("kubejs_neoenchants", AccessTests::kubejsNeoEnchants);
             }
         } else if ("1".equals(System.getenv("STARFORGE_TEST_POLICY"))) {
             reg("policy_access", AccessTests::policyAccess);
             reg("policy_purchase", AccessTests::policyPurchase);
             reg("policy_revocation", AccessTests::policyRevocation);
-            if (neoVeinminer) {
-                reg("policy_neoveinminer", AccessTests::policyNeoVeinminer);
+            if (neoEnchants) {
+                reg("policy_neoenchants", AccessTests::policyNeoEnchants);
             }
         } else {
-            registerDefaults(neoVeinminer);
+            registerDefaults(neoEnchants);
         }
         if (ALL.isEmpty()) {
             throw new IllegalArgumentException("No Starforge GameTests match STARFORGE_TESTS=" + PREFIX);
         }
     }
 
-    private static void registerDefaults(boolean neoVeinminer) {
+    private static void registerDefaults(boolean neoEnchants) {
         reg("registration", TableBlockTests::registration);
         reg("recipe", TableBlockTests::recipe);
         reg("shape", TableBlockTests::shape);
@@ -63,14 +63,14 @@ public final class StarforgeTests {
         reg("large_unlocks", AccessTests::largeUnlocks);
         reg("selection", EnchantmentTests::selection);
         reg("search", EnchantmentTests::search);
-        if (neoVeinminer) {
-            reg("search_neoveinminer", EnchantmentTests::searchNeoVeinminer);
+        if (neoEnchants) {
+            reg("search_neoenchants", EnchantmentTests::searchNeoEnchants);
         }
         reg("offered", EnchantmentTests::offered);
         reg("item_support", EnchantmentTests::itemSupport);
         reg("item_hooks", EnchantmentTests::itemHooks);
-        if (neoVeinminer) {
-            reg("neoveinminer_offered", EnchantmentTests::neoVeinminerOffered);
+        if (neoEnchants) {
+            reg("neoenchants_offered", EnchantmentTests::neoEnchantsOffered);
         }
         reg("conflicts", EnchantmentTests::conflicts);
         reg("price", PricingTests::price);

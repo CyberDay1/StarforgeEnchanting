@@ -20,7 +20,7 @@ level or any other condition your pack exposes to KubeJS.
 
 KubeJS is optional. The Starforge builds for **1.21.1** and **26.1.2** include
 the plugin. The same server script works on both. These are the combinations
-tested with NeoVeinminer.
+tested with NeoEnchants.
 
 | Minecraft | KubeJS | Supporting mods |
 |---|---|---|
@@ -54,7 +54,7 @@ extraLevels = 2
 [access]
 requireEnchantingAccess = true
 requireOverenchantingAccess = true
-lockedEnchantments = ["minecraft:efficiency", "neoveinminer:vein_mine"]
+lockedEnchantments = ["minecraft:efficiency", "neoenchants:vein_mine"]
 unlockRules = []
 ```
 
@@ -67,7 +67,7 @@ For a console command or quest reward, replace `@s` with the player's name.
 |---|---|
 | `/tag @s add pack.enchanting` | Ordinary purchases unlock. Efficiency and Vein Mine stay locked. |
 | `/tag @s add pack.unlock.minecraft+efficiency` | Efficiency unlocks through its normal maximum. |
-| `/tag @s add pack.unlock.neoveinminer+vein_mine` | Vein Mine unlocks if NeoVeinminer is installed. |
+| `/tag @s add pack.unlock.neoenchants+vein_mine` | Vein Mine unlocks if NeoEnchants is installed. |
 | `/tag @s add pack.overenchanting` | Unlocked enchantments can go two levels past their normal maximum. |
 
 Try `/tag @s remove pack.overenchanting` and reopen the table. With the
@@ -105,7 +105,7 @@ StarforgeEvents.access(event => {
     const gate = String(event.gate)
     if (gate === 'ENCHANTING') event.grant()
     if (gate === 'OVERENCHANTING' && event.player.experienceLevel >= 30) event.grant()
-    if (gate === 'ENCHANTMENT' && String(event.enchantmentId) === 'neoveinminer:vein_mine'
+    if (gate === 'ENCHANTMENT' && String(event.enchantmentId) === 'neoenchants:vein_mine'
             && event.hasTag('pack.miner')) event.grant()
 })
 ```

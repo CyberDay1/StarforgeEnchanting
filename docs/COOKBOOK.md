@@ -32,12 +32,12 @@ With the default base price and a loaded cap of V, going from V to VII costs **6
 
 ```toml
 [access]
-unlockRules = ["neoveinminer:vein_mine any tag:pack.miner"]
+unlockRules = ["neoenchants:vein_mine any tag:pack.miner"]
 ```
 
 Give the quest a command reward that runs `tag PlayerName add pack.miner` on the server. Replace `PlayerName` with the quest system's player placeholder. For a manual check in-game, run `/tag @s add pack.miner` as an operator and reopen the table with a book.
 
-[NeoVeinminer](COMPATIBILITY.md#neoveinminer) must supply the enchantment. A grant alone cannot add it to the table.
+[NeoEnchants](COMPATIBILITY.md#neoenchants) must supply the enchantment. A grant alone cannot add it to the table.
 
 ## Reserve extra levels for dragon slayers
 

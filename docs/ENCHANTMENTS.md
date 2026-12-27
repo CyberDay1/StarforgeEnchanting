@@ -67,7 +67,7 @@ Run `/reload` as an operator. Check `/datapack list enabled`, then open the tabl
 
 ## Limit the list
 
-To offer only a small set, replace the contents of the same `offered.json` file. This example includes NeoVeinminer when present.
+To offer only a small set, replace the contents of the same `offered.json` file. This example includes NeoEnchants when present.
 
 ```json
 {
@@ -75,7 +75,7 @@ To offer only a small set, replace the contents of the same `offered.json` file.
   "values": [
     "minecraft:efficiency",
     "minecraft:unbreaking",
-    { "id": "neoveinminer:vein_mine", "required": false }
+    { "id": "neoenchants:vein_mine", "required": false }
   ]
 }
 ```

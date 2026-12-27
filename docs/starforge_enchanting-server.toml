@@ -18,6 +18,6 @@ unlockRules = []
 # To enable progression, replace the empty unlockRules line with your rules.
 # unlockRules = [
 #     "enchanting any advancement:minecraft:story/enter_the_nether tag:pack.enchanting",
-#     "neoveinminer:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
+#     "neoenchants:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
 #     "overenchanting any advancement:minecraft:end/kill_dragon"
 # ]
