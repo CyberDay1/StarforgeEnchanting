@@ -58,7 +58,9 @@ With an item in the table, press **Ctrl+F** and type a name. Press **Down** to s
 
 ## Choose a level
 
-Starforge suggests the highest affordable normal level. If you cannot afford the next level, the preview tells you what is missing. When the allowed cap is above V, use the arrows to change the target. If you already have the normal maximum, the next available step can be an [extra level](../modpack-configuration.md#prices-and-levels).
+Starforge suggests the highest affordable normal level. If you cannot afford the next level, the preview tells you what is missing. When the allowed cap is above V, use the arrows to change the target.
+
+Extra levels are off by default. If your pack allows two extra levels, you might see Efficiency VII, Protection V and Silk Touch I at the same table. Each enchantment has its own [level limit](../modpack-configuration.md#extra-level-limits).
 
 A purchase changes the item in place. Select the enchantment again to upgrade it further. Incompatible enchantments stay visible. Hover over a long conflict or lock message to read the full text.
 

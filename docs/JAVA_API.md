@@ -26,7 +26,7 @@ to `build.gradle.kts`. Change the filename to match the build you use.
 
 ```kotlin
 dependencies {
-    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.1+1.21.1.jar"))
+    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.2+1.21.1.jar"))
 }
 ```
 
@@ -155,5 +155,6 @@ the new cap.
   currency or issue rewards from this listener. A check can run repeatedly
   without a sale. Keep it fast and query current progress every time.
 - **Expecting a grant to change the cap.** Extra levels require a positive
-  `extraLevels` value. The grant leaves item compatibility, conflicts and
-  prices intact. Creative players skip payment and still need access.
+  `extraLevels` value and room under the [enchantment's limit](modpack-configuration.md#extra-level-limits).
+  The grant leaves item compatibility, conflicts and prices intact.
+  Creative players skip payment and still need access.

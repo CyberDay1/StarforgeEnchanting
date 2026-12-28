@@ -6,9 +6,13 @@ import com.cyberday1.starforge.common.UnlockRules;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.UnmodifiableCommentedConfig;
 import com.mojang.logging.LogUtils;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.IConfigSpec;
@@ -22,11 +26,14 @@ import org.slf4j.Logger;
 public final class ServerConfig {
     public static final String FILE = "starforge_enchanting-server.toml";
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Pattern LIMIT_ENTRY = Pattern.compile("([^=\\s]+)\\s*=\\s*([0-9]{1,3})");
     private static final IConfigSpec SPEC;
     private static final ModConfigSpec.ConfigValue<Object> XP;
     private static final ModConfigSpec.ConfigValue<Object> DIAMONDS;
     private static final ModConfigSpec.ConfigValue<Object> EXTRA;
     private static final ModConfigSpec.ConfigValue<Object> MULTIPLIER;
+    private static final ModConfigSpec.ConfigValue<Object> MODDED_EXTRA;
+    private static final ModConfigSpec.ConfigValue<Object> LIMITS;
     private static final ModConfigSpec.ConfigValue<Object> ENCHANTING;
     private static final ModConfigSpec.ConfigValue<Object> OVERENCHANTING;
     private static final ModConfigSpec.ConfigValue<Object> LOCKED;
@@ -48,14 +55,24 @@ public final class ServerConfig {
             .define("diamondsPerLevel", Pricing.DEFAULT.diamondsPerLevel(), Objects::nonNull);
         b.pop();
         b.push("overenchanting");
-        EXTRA = b.comment("Additional levels above each enchantment's loaded maximum, up to level 255.",
-                "0 disables overenchanting. Some mods do not scale their effects past the normal maximum.",
+        EXTRA = b.comment("Global ceiling on levels above each enchantment's loaded maximum, up to level 255.",
+                "0 disables all extra levels, including overrides. Vanilla enchantments have individual limits.",
                 "Whole numbers from 0 to " + Pricing.MAX_EXTRA)
             .define("extraLevels", Pricing.DEFAULT.extraLevels(), Objects::nonNull);
         MULTIPLIER = b.comment("Only levels above the loaded maximum use this price multiplier.",
                 "XP and diamonds are rounded up separately for each extra level.",
                 "Range: 1.0 ~ " + Pricing.MAX_MULTIPLIER)
             .define("extraLevelMultiplier", Pricing.DEFAULT.extraLevelMultiplier(), Objects::nonNull);
+        MODDED_EXTRA = b.comment("Extra levels for modded enchantments without an override.",
+                "-1 follows extraLevels, 0 disables extra levels, and 1 to " + Pricing.MAX_EXTRA
+                    + " limits the number of extra levels. Some mods do not scale above the normal maximum.")
+            .define("moddedExtraLevels", Pricing.DEFAULT.moddedExtraLevels(), Objects::nonNull);
+        LIMITS = b.comment("Override the vanilla or modded limit for individual enchantments.",
+                "Use an absolute maximum level from 1 to 255, or 0 to disable extra levels for that ID.",
+                "Overrides cannot lower the loaded maximum or exceed the extraLevels ceiling.",
+                "Example: [\"minecraft:efficiency=8\", \"neoveinminer:vein_mine=0\"]",
+                "Use up to " + Pricing.MAX_OVERRIDES + " unique IDs. Invalid or duplicate entries block purchases.")
+            .define("enchantmentLimits", List.of(), Objects::nonNull);
         b.pop();
         b.comment("Unlock rules and integration grants apply to the Starforge table, including in Creative.",
                 "Any enabled lock stays closed until a rule matches or a listener grants access.").push("access");
@@ -152,7 +169,8 @@ public final class ServerConfig {
                     + Pricing.MAX_MULTIPLIER);
             }
             pricing = new Pricing(integer(XP, Pricing.MAX_XP), integer(DIAMONDS, Pricing.MAX_DIAMONDS),
-                integer(EXTRA, Pricing.MAX_EXTRA), multiplier.doubleValue());
+                integer(EXTRA, Pricing.MAX_EXTRA), multiplier.doubleValue(),
+                integer(MODDED_EXTRA, -1, Pricing.MAX_EXTRA), enchantmentLimits(list(LIMITS)));
             policy = new Policy(pricing, new UnlockRules(requireEnchantingAccess(), requireOverenchantingAccess(),
                 list(LOCKED), list(UNLOCKS)));
         } catch (IllegalArgumentException e) {
@@ -188,13 +206,46 @@ public final class ServerConfig {
     }
 
     private static int integer(ModConfigSpec.ConfigValue<Object> setting, int max) {
+        return integer(setting, 0, max);
+    }
+
+    private static int integer(ModConfigSpec.ConfigValue<Object> setting, int min, int max) {
         if (setting.get() instanceof Number number) {
             double value = number.doubleValue();
-            if (value >= 0 && value <= max && value == Math.rint(value)) {
+            if (value >= min && value <= max && value == Math.rint(value)) {
                 return (int) value;
             }
         }
-        throw new IllegalArgumentException(String.join(".", setting.getPath()) + " must be a whole number from 0 to " + max);
+        throw new IllegalArgumentException(String.join(".", setting.getPath())
+            + " must be a whole number from " + min + " to " + max);
+    }
+
+    private static Map<String, Integer> enchantmentLimits(List<?> entries) {
+        if (entries.size() > Pricing.MAX_OVERRIDES) {
+            throw new IllegalArgumentException("overenchanting.enchantmentLimits allows at most "
+                + Pricing.MAX_OVERRIDES + " entries");
+        }
+        Map<String, Integer> limits = new HashMap<>();
+        for (int i = 0; i < entries.size(); i++) {
+            String at = "overenchanting.enchantmentLimits entry " + (i + 1) + " - ";
+            if (!(entries.get(i) instanceof String line)) {
+                throw new IllegalArgumentException(at + "Expected a string");
+            }
+            var match = LIMIT_ENTRY.matcher(line.strip());
+            if (!match.matches() || !UnlockRules.validId(match.group(1))) {
+                throw new IllegalArgumentException(at
+                    + "Expected an enchantment ID and level such as 'minecraft:efficiency=8'");
+            }
+            String id = match.group(1);
+            int level = Integer.parseInt(match.group(2));
+            if (level > Enchantment.MAX_LEVEL) {
+                throw new IllegalArgumentException(at + "Expected a level from 0 to " + Enchantment.MAX_LEVEL);
+            }
+            if (limits.putIfAbsent(id, level) != null) {
+                throw new IllegalArgumentException(at + "Duplicate enchantment ID '" + id + "'");
+            }
+        }
+        return limits;
     }
 
     private static boolean flag(ModConfigSpec.ConfigValue<Object> setting) {

@@ -47,6 +47,10 @@ With the server stopped, edit the existing sections in
 control over ordinary enchanting, Efficiency, Vein Mine and extra levels.
 Use a test world with no other unlock rules or listeners for these gates.
 
+These examples use NeoEnchants. For NeoVeinminer, replace `neoenchants` with
+`neoveinminer` in the enchantment IDs and player tags throughout the examples.
+See [upgrading a pack](modpack-configuration.md#upgrading-to-102) for existing worlds.
+
 ```toml
 [overenchanting]
 extraLevels = 2
@@ -68,7 +72,7 @@ For a console command or quest reward, replace `@s` with the player's name.
 | `/tag @s add pack.enchanting` | Ordinary purchases unlock. Efficiency and Vein Mine stay locked. |
 | `/tag @s add pack.unlock.minecraft+efficiency` | Efficiency unlocks through its normal maximum. |
 | `/tag @s add pack.unlock.neoenchants+vein_mine` | Vein Mine unlocks if NeoEnchants is installed. |
-| `/tag @s add pack.overenchanting` | Unlocked enchantments can go two levels past their normal maximum. |
+| `/tag @s add pack.overenchanting` | Unlocked enchantments can gain up to two extra levels within their [individual limits](modpack-configuration.md#extra-level-limits). |
 
 Try `/tag @s remove pack.overenchanting` and reopen the table. With the
 usual Efficiency cap of V, VI and VII should now be unavailable. Any

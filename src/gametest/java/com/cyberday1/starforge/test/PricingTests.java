@@ -21,6 +21,7 @@ import com.cyberday1.starforge.common.Rules;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.Tuning;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
@@ -90,8 +91,8 @@ final class PricingTests {
         eq(h, Pricing.DEFAULT, new Pricing(160, 1, 0, 2.0), "default rates");
         eq(h, Pricing.DEFAULT.maxLevel(efficiency), 5, "default Efficiency cap");
         eq(h, Pricing.DEFAULT.cost(5, 3, 5), new Pricing.Cost(320, 2), "normal upgrade");
-        Pricing rates = new Pricing(37, 3, 3, 1.25);
-        eq(h, rates.maxLevel(efficiency), 8, "raised Efficiency cap");
+        Pricing rates = new Pricing(37, 3, 3, 1.25, -1, Map.of("minecraft:efficiency", 8));
+        eq(h, rates.maxLevel(efficiency), 8, "configured Efficiency cap");
         eq(h, rates.cost(5, 3, 5), new Pricing.Cost(74, 6), "custom normal rates");
         eq(h, rates.cost(5, 3, 7), new Pricing.Cost(168, 14), "two normal and two extra levels");
         eq(h, rates.cost(5, 6, 8), new Pricing.Cost(94, 8), "two extra levels rounded individually");
@@ -114,7 +115,7 @@ final class PricingTests {
     }
 
     static void pricingBounds(GameTestHelper h) {
-        Pricing highest = new Pricing(1_000_000, 65_535, 254, 100.0);
+        Pricing highest = new Pricing(1_000_000, 65_535, 254, 100.0, 254, Map.of("minecraft:efficiency", 255));
         eq(h, highest.maxLevel(holder(h, Enchantments.EFFICIENCY)), 255, "loaded cap plus extras clamped");
         eq(h, highest.cost(1, 0, 255), new Pricing.Cost(25_401_000_000L, 1_664_654_535), "largest combined cost");
         eq(h, highest.cost(255, 254, 255), new Pricing.Cost(1_000_000, 65_535), "level 255 within normal cap");
@@ -131,6 +132,12 @@ final class PricingTests {
         for (int value : new int[] {-1, 255}) {
             expectInvalidPricing(h, () -> new Pricing(1, 1, value, 1), "extra levels " + value);
         }
+        for (int value : new int[] {-2, 255}) {
+            expectInvalidPricing(h, () -> new Pricing(1, 1, 1, 1, value, Map.of()), "modded extras " + value);
+        }
+        for (int value : new int[] {-1, 256}) {
+            expectInvalidPricing(h, () -> new Pricing(1, 1, 1, 1, -1, Map.of("minecraft:fortune", value)), "override " + value);
+        }
         for (double value : new double[] {0.99, 100.01, Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}) {
             expectInvalidPricing(h, () -> new Pricing(1, 1, 1, value), "multiplier " + value);
         }
@@ -141,7 +148,7 @@ final class PricingTests {
                 eq(h, Pricing.CODEC.decode(buf), rates, "menu pricing round trip");
                 eq(h, buf.readableBytes(), 0, "trailing pricing data");
             }
-            buf.writeZero(3).writeDouble(Double.NaN);
+            buf.writeZero(3).writeDouble(Double.NaN).writeZero(2);
             expectInvalidPricing(h, () -> Pricing.CODEC.decode(buf), "multiplier from menu data");
         } finally {
             buf.release();

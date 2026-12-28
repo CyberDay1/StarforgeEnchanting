@@ -11,12 +11,14 @@ import static com.cyberday1.starforge.test.GameTestSupport.holder;
 import static com.cyberday1.starforge.test.GameTestSupport.insert;
 import static com.cyberday1.starforge.test.GameTestSupport.level;
 import static com.cyberday1.starforge.test.GameTestSupport.menu;
+import static com.cyberday1.starforge.test.GameTestSupport.mirror;
 import static com.cyberday1.starforge.test.GameTestSupport.place;
 import static com.cyberday1.starforge.test.GameTestSupport.request;
 import static com.cyberday1.starforge.test.GameTestSupport.slotOf;
 import static com.cyberday1.starforge.test.GameTestSupport.tool;
 import static com.cyberday1.starforge.test.GameTestSupport.withPlayer;
 import static com.cyberday1.starforge.test.GameTestSupport.worldItems;
+import static com.cyberday1.starforge.test.StarforgeTests.VEIN_NAMESPACE;
 
 import com.cyberday1.starforge.Starforge;
 import com.cyberday1.starforge.api.StarforgeAccessEvent;
@@ -33,6 +35,7 @@ import com.electronwill.nightconfig.toml.TomlParser;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -55,7 +58,7 @@ final class AccessTests {
     private AccessTests() {}
 
     private static final String EFFICIENCY_ID = "minecraft:efficiency";
-    private static final String VEIN_MINE_ID = "neoenchants:vein_mine";
+    private static final String VEIN_MINE_ID = VEIN_NAMESPACE + ":vein_mine";
 
     /** Stand in for a progression mod for the lifetime of one test player. */
     private static final class Grants implements Consumer<StarforgeAccessEvent> {
@@ -136,7 +139,7 @@ final class AccessTests {
         }
         UnlockRules rules = new UnlockRules(false, false, locked, List.of("minecraft:fortune all tag:pack.miner"));
         Set<String> expected = new HashSet<>(Set.of("minecraft:mending"));
-        if (ModList.get().isLoaded("neoenchants")) {
+        if (ModList.get().isLoaded(VEIN_NAMESPACE)) {
             expected.add(VEIN_MINE_ID);
         }
         withPolicy(h, (p, grants) -> {
@@ -271,6 +274,71 @@ final class AccessTests {
             .filter(e -> VEIN_MINE_ID.equals(Rules.id(e))).findFirst().orElseThrow().key();
     }
 
+    static void vanillaLimits(GameTestHelper h) {
+        Pricing automatic = new Pricing(160, 1, Pricing.MAX_EXTRA, 2);
+        Map.of(
+            7, List.of(Enchantments.EFFICIENCY, Enchantments.SHARPNESS, Enchantments.POWER, Enchantments.SMITE),
+            6, List.of(Enchantments.FEATHER_FALLING, Enchantments.PIERCING),
+            5, List.of(Enchantments.FORTUNE, Enchantments.LOOTING, Enchantments.UNBREAKING, Enchantments.LURE),
+            4, List.of(Enchantments.FIRE_ASPECT, Enchantments.QUICK_CHARGE),
+            1, List.of(Enchantments.SILK_TOUCH, Enchantments.AQUA_AFFINITY, Enchantments.INFINITY)
+        ).forEach((cap, keys) -> keys.forEach(key ->
+            eq(h, automatic.maxLevel(holder(h, key)), cap, "automatic cap for " + key)));
+        var efficiency = holder(h, Enchantments.EFFICIENCY);
+        eq(h, new Pricing(160, 1, 1, 2).maxLevel(efficiency), 6, "global ceiling below automatic limit");
+        eq(h, new Pricing(160, 1, 4, 2, -1, Map.of(EFFICIENCY_ID, 3)).maxLevel(efficiency), 5, "preserve loaded cap");
+        eq(h, new Pricing(160, 1, 2, 2, -1, Map.of("minecraft:silk_touch", 2))
+            .maxLevel(holder(h, Enchantments.SILK_TOUCH)), 2, "explicit opt-in for a single-level enchantment");
+        overridePurchase(h, Enchantments.EFFICIENCY);
+    }
+
+    static void moddedLimits(GameTestHelper h) {
+        var key = veinMineKey(h);
+        var vein = holder(h, key);
+        eq(h, Pricing.DEFAULT.maxLevel(vein), 5, "default Vein Mine cap");
+        eq(h, new Pricing(160, 1, 3, 2).maxLevel(vein), 8, "modded fallback inherits global extras");
+        eq(h, new Pricing(160, 1, 3, 2, 1, Map.of()).maxLevel(vein), 6, "modded fallback limits extras");
+        eq(h, new Pricing(160, 1, 1, 2, 3, Map.of()).maxLevel(vein), 6, "global ceiling below fallback");
+        eq(h, new Pricing(160, 1, 3, 2, 0, Map.of("other:vein_mine", 8)).maxLevel(vein), 5, "fallback off and wrong namespace");
+        eq(h, new Pricing(160, 1, 3, 2, 3, Map.of(VEIN_MINE_ID, 6)).maxLevel(vein), 6, "override below fallback");
+        overridePurchase(h, key);
+    }
+
+    /** Both fixtures have five normal levels. Exercise the real config, menu data and purchase handler. */
+    private static void overridePurchase(GameTestHelper h, ResourceKey<Enchantment> key) {
+        var enchantment = holder(h, key);
+        String id = Rules.id(enchantment);
+        withConfig(h, (p, reload) -> {
+            String config = "overenchanting.extraLevels = 4\noverenchanting.moddedExtraLevels = 0\n"
+                + "overenchanting.enchantmentLimits = ['" + id + "=8', 'absent:optional=0']";
+            reload.accept(config);
+            place(h, p);
+            TableMenu m = menu(h, p);
+            eq(h, m.maxLevel(enchantment), 8, "server override");
+            eq(h, mirror(h, p, m).maxLevel(enchantment), 8, "client override");
+            insert(h, p, tool(h, Items.IRON_PICKAXE, key, 5));
+            deposit(h, p, 2);
+            fund(p, 1_600, 8);
+            rejected(h, p, request(h, p, key, 5, 9), "past override within global ceiling");
+            BuyPayload pending = request(h, p, key, 5, 8);
+            reload.accept(config.replace("=8", "=0"));
+            rejected(h, p, pending, "override revoked during purchase");
+            eq(h, m.rejection(), TableMenu.Rejection.SETTINGS_CHANGED, "stale override warning");
+            eq(h, reopen(h, p).maxLevel(enchantment), 5, "explicitly disabled extras");
+            reload.accept(config.replace("extraLevels = 4", "extraLevels = 0"));
+            eq(h, reopen(h, p).maxLevel(enchantment), 5, "global off with an override");
+            reload.accept(config.replace("extraLevels = 4", "extraLevels = 1"));
+            eq(h, reopen(h, p).maxLevel(enchantment), 6, "global ceiling below override");
+            rejected(h, p, request(h, p, key, 5, 7), "past global ceiling");
+            reload.accept(config);
+            m = reopen(h, p);
+            eq(h, m.quote(enchantment, 5, 8), new Rules.Quote(960, 6, 1_600, 10, false), "three premium levels");
+            ask(h, p, key, 5, 8);
+            eq(h, Rules.levelOn(m.item(), enchantment), 8, "purchase at override");
+            eq(h, Experience.points(p) + "/" + m.diamonds().getCount() + "/" + Rules.diamonds(p), "640/0/4", "split premium payment");
+        });
+    }
+
     static void policyNeoEnchants(GameTestHelper h) {
         ResourceKey<Enchantment> key = veinMineKey(h);
         Holder<Enchantment> vein = holder(h, key);
@@ -337,7 +405,7 @@ final class AccessTests {
             }
             h.assertTrue(false, "accepted invalid unlock rule " + bad);
         }
-        withPlayer(h, p -> invalidConfigReloads(h, p));
+        invalidConfigReloads(h);
     }
 
     private static List<String> invalidSettings() {
@@ -355,7 +423,25 @@ final class AccessTests {
             "access.unlockRules = ['enchanting any tag:x', 'enchanting all tag:y']",
             "access.requireEnchantingAccess = 'yes'",
             "access.requireOverenchantingAccess = 1",
+            "overenchanting.moddedExtraLevels = -2",
+            "overenchanting.moddedExtraLevels = 255",
+            "overenchanting.moddedExtraLevels = 0.5",
+            "overenchanting.moddedExtraLevels = '2'",
+            "overenchanting.enchantmentLimits = 'minecraft:fortune=4'",
+            "overenchanting.enchantmentLimits = [42]",
+            "overenchanting.enchantmentLimits = ['fortune=4']",
+            "overenchanting.enchantmentLimits = ['minecraft:Fortune=4']",
+            "overenchanting.enchantmentLimits = ['minecraft:fortune=256']",
+            "overenchanting.enchantmentLimits = ['minecraft:fortune=-1']",
+            "overenchanting.enchantmentLimits = ['minecraft:fortune=4.5']",
+            "overenchanting.enchantmentLimits = ['minecraft:fortune=0', 'minecraft:fortune=4']",
+            "overenchanting.enchantmentLimits = ['minecraft:fortune']",
             "overenchanting.extraLevelMultiplier = nan"));
+        List<String> oversized = new ArrayList<>();
+        for (int i = 0; i <= Pricing.MAX_OVERRIDES; i++) {
+            oversized.add("'optional:entry_" + i + "=5'");
+        }
+        settings.add("overenchanting.enchantmentLimits = [" + String.join(", ", oversized) + "]");
         invalidIntegers(settings, "pricing.xpPerLevel", Pricing.MAX_XP);
         invalidIntegers(settings, "pricing.diamondsPerLevel", Pricing.MAX_DIAMONDS);
         invalidIntegers(settings, "overenchanting.extraLevels", Pricing.MAX_EXTRA);
@@ -381,7 +467,7 @@ final class AccessTests {
     }
 
     /** Exercise NeoForge correction and the mod's reload listener without touching the server's file. */
-    private static void invalidConfigReloads(GameTestHelper h, ServerPlayer p) {
+    private static void withConfig(GameTestHelper h, BiConsumer<ServerPlayer, Consumer<String>> test) {
         var mod = ModList.get().getModContainerById(Starforge.MOD_ID).orElseThrow();
         var file = ModConfigs.getFileMap().get(ServerConfig.FILE);
         var spec = file.getSpec();
@@ -399,6 +485,18 @@ final class AccessTests {
             mod.acceptEvent(new ModConfigEvent.Reloading(file));
         };
         try {
+            withPlayer(h, p -> test.accept(p, reload));
+        } finally {
+            active.clear();
+            active.putAll(original);
+            spec.correct(active);
+            spec.acceptConfig(loaded);
+            mod.acceptEvent(new ModConfigEvent.Reloading(file));
+        }
+    }
+
+    private static void invalidConfigReloads(GameTestHelper h) {
+        withConfig(h, (p, reload) -> {
             validPrices(h, p, reload);
             reload.accept("access.lockedEnchantments = []");
             place(h, p);
@@ -416,6 +514,7 @@ final class AccessTests {
                 h.assertTrue(ServerConfig.access() == null, "accepted malformed config " + bad);
                 if (bad.startsWith("[[access]]")) {
                     // If correction writes defaults, the next server start would silently unlock the table.
+                    var active = ModConfigs.getFileMap().get(ServerConfig.FILE).getLoadedConfig().config();
                     h.assertTrue(active.getRaw("access") instanceof List<?> sections && sections.size() == 1
                         && sections.getFirst() instanceof CommentedConfig rule && Boolean.TRUE.equals(rule.getRaw("requireEnchantingAccess")),
                         "correction erased the original access lock");
@@ -432,13 +531,7 @@ final class AccessTests {
             h.assertTrue(m.access().enchanting() && m.access().locked("minecraft:fortune"), "restored lock");
             ask(h, p, Enchantments.UNBREAKING, 0, 1);
             eq(h, level(h, m.item(), Enchantments.UNBREAKING), 1, "purchase after config repair");
-        } finally {
-            active.clear();
-            active.putAll(original);
-            spec.correct(active);
-            spec.acceptConfig(loaded);
-            mod.acceptEvent(new ModConfigEvent.Reloading(file));
-        }
+        });
     }
 
     // Each test uses a fresh UUID, with no script or Java grant listener.
@@ -546,7 +639,7 @@ final class AccessTests {
     }
 
     static void kubejsNeoEnchants(GameTestHelper h) {
-        kubejsAccess(h, veinMineKey(h), "pack.unlock.neoenchants+vein_mine", EFFICIENCY_ID);
+        kubejsAccess(h, veinMineKey(h), "pack.unlock." + VEIN_NAMESPACE + "+vein_mine", EFFICIENCY_ID);
     }
 
     /** Only the installed server script can grant access here. No test listener is registered. */

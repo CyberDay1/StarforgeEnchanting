@@ -12,7 +12,7 @@
   "starforge_enchanting.empty_list": "Its enchantments will be listed here",
   "starforge_enchanting.each_level": "Each level costs",
   "starforge_enchanting.base_price": "Per normal level",
-  "starforge_enchanting.extra_price": "+%s levels at %s×",
+  "starforge_enchanting.extra_price": "Up to +%s at %s×",
   "starforge_enchanting.multiplier": "Extra %s×",
   "starforge_enchanting.extra_cost": "Each level above %s costs %s XP and %s.",
   "starforge_enchanting.book_limit": "Anvils cap book levels",

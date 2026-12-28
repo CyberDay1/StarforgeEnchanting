@@ -15,7 +15,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -66,7 +65,7 @@ public final class StarforgeTestMod {
 
     public StarforgeTestMod(IEventBus modBus) {
         ITEMS.register(modBus);
-        StarforgeTests.register(ModList.get().isLoaded("neoenchants"));
+        StarforgeTests.register();
         NeoForgeGameTests.register(modBus);
     }
 }

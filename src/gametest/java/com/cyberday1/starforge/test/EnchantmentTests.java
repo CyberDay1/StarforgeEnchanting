@@ -14,6 +14,7 @@ import static com.cyberday1.starforge.test.GameTestSupport.menu;
 import static com.cyberday1.starforge.test.GameTestSupport.place;
 import static com.cyberday1.starforge.test.GameTestSupport.tool;
 import static com.cyberday1.starforge.test.GameTestSupport.withPlayer;
+import static com.cyberday1.starforge.test.StarforgeTests.VEIN_NAMESPACE;
 
 import com.cyberday1.starforge.common.Experience;
 import com.cyberday1.starforge.common.Rules;
@@ -128,20 +129,21 @@ final class EnchantmentTests {
     static void searchNeoEnchants(GameTestHelper h) {
         TableSelection selection = new TableSelection();
         selection.refresh(h.getLevel(), new ItemStack(Items.BOOK), 1);
-        List<Holder<Enchantment>> mod = selection.offers().stream().filter(e -> Rules.id(e).startsWith("neoenchants:")).toList();
-        h.assertTrue(!mod.isEmpty(), "missing NeoEnchants offers");
-        for (String query : List.of("@neo", "@NeoEnchants", "neoenchants:")) {
+        List<Holder<Enchantment>> mod = selection.offers().stream().filter(e -> Rules.id(e).startsWith(VEIN_NAMESPACE + ":")).toList();
+        h.assertTrue(!mod.isEmpty(), "missing " + VEIN_NAMESPACE + " offers");
+        for (String query : List.of("@neo", "@" + VEIN_NAMESPACE.toUpperCase(java.util.Locale.ROOT), VEIN_NAMESPACE + ":")) {
             selection.search(query);
             eq(h, selection.offers(), mod, "mod matches for " + query);
         }
-        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", "neoenchants:vein_mine", "@neoenchants vein", "@NeO  VeIn")) {
+        String vein = VEIN_NAMESPACE + ":vein_mine";
+        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", vein, "@" + VEIN_NAMESPACE + " vein", "@NeO  VeIn")) {
             selection.search(query);
-            eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoenchants:vein_mine"), "matches for " + query);
+            eq(h, selection.offers().stream().map(Rules::id).toList(), List.of(vein), "matches for " + query);
         }
         selection.search("@minecraft vein");
         h.assertTrue(selection.offers().isEmpty(), "mod search crossed namespaces");
         selection.search("@neo Ender Pull");
-        eq(h, selection.offers().stream().map(Rules::id).toList(), List.of("neoenchants:ender_pull"), "hyphenated name");
+        eq(h, selection.offers().stream().map(Rules::id).toList(), List.of(VEIN_NAMESPACE + ":ender_pull"), "hyphenated name");
         h.succeed();
     }
 
@@ -271,7 +273,7 @@ final class EnchantmentTests {
             TableMenu m = menu(h, p);
             List<String> book = offeredIds(h, new ItemStack(Items.BOOK));
             for (Target target : targets) {
-                String id = "neoenchants:" + target.name();
+                String id = VEIN_NAMESPACE + ":" + target.name();
                 h.assertTrue(book.contains(id), id + " missing on book: " + book);
                 ResourceKey<Enchantment> key = registered.get(id);
                 Holder<Enchantment> enchantment = holder(h, key);
@@ -323,7 +325,8 @@ final class EnchantmentTests {
                 h.assertTrue(ItemStack.matches(m.item(), bought), id + " changed after rejected request");
                 eq(h, Experience.points(p) + "/" + Rules.diamonds(p), (1000 - max * 160) + "/" + (5 - max), id + " total charge");
                 if (LOGGER.isInfoEnabled()) {
-                    LOGGER.info("STARFORGE-NEOENCHANTS bought {} {} on {}", id, max, target.suitable());
+                    LOGGER.info("STARFORGE-{} bought {} {} on {}", VEIN_NAMESPACE.equals("neoveinminer") ? "NVM" : "NEOENCHANTS",
+                        id, max, target.suitable());
                 }
                 click(p, INPUT, 0, "QUICK_MOVE");
                 p.getInventory().clearContent();

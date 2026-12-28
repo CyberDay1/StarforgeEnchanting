@@ -28,7 +28,7 @@ If the server declines a payment, the right panel explains why and confirms that
 | **Enchanting is locked for you at this table.** | Check the `enchanting` rule and `requireEnchantingAccess`. |
 | **You haven't unlocked this enchantment.** | Check the individual ID in `unlockRules` and `lockedEnchantments`. |
 | **Extra locked** | Check the `overenchanting` rule and `requireOverenchantingAccess`. Normal levels can still be bought. |
-| **Already at max level** | Read the loaded cap and `extraLevels`. A grant alone cannot raise the cap. |
+| **Already at max level** | Check `extraLevels` and the [individual limit](../modpack-configuration.md#extra-level-limits). For modded enchantments without an override, also check `moddedExtraLevels`. A grant alone cannot raise the cap. |
 | **Conflicts with …** | Check the enchantments already on the item. Try a fresh item to isolate the conflict. |
 | **XP short** | The cost is in XP points. Check the number beside **have**. |
 | **Your cost changed** | Another player may have withdrawn shared diamonds, or you may have left Creative. Select the enchantment again and check the new price before buying. |

@@ -1,5 +1,5 @@
 # Optional modpack example. Install in the server or instance config folder.
-# This example enables two extra levels. Starforge ships with extraLevels = 0.
+# This example allows up to two extra levels. Starforge ships with extraLevels = 0.
 [pricing]
 xpPerLevel = 160
 diamondsPerLevel = 1
@@ -7,6 +7,13 @@ diamondsPerLevel = 1
 [overenchanting]
 extraLevels = 2
 extraLevelMultiplier = 2.0
+# -1 follows extraLevels. Use 0 for normal levels only or a positive number
+# to limit extra levels for modded enchantments without their own rule.
+moddedExtraLevels = -1
+# Replace the empty list with absolute limits. A zero blocks extra levels for that ID.
+# For example, enchantmentLimits = ["minecraft:fortune=4", "neoenchants:vein_mine=0"]
+# These limits cannot raise the global ceiling or remove normal levels.
+enchantmentLimits = []
 
 # Each unlock rule automatically locks its target. No integration is required.
 # The switches and lockedEnchantments also allow an integration to manage locks.

@@ -6,7 +6,7 @@ nav_order: 2
 
 # Unlocks with advancements and player tags
 
-All five versions support [this ready-to-use config](advancements-and-tags/starforge_enchanting-server.toml) without KubeJS or a custom mod. In an existing pack, merge new rules into `unlockRules` under `[access]`. Keep unrelated rules and combine conditions for the same target on one line. To allow extra levels, set `extraLevels` above zero under `[overenchanting]`.
+All five versions support [this ready-to-use config](advancements-and-tags/starforge_enchanting-server.toml) without KubeJS or a custom mod. In an existing pack, merge new rules into `unlockRules` under `[access]`. Keep unrelated rules and combine conditions for the same target on one line. To allow extra levels, set `extraLevels` above zero under `[overenchanting]`. Unlocks respect each [enchantment's limit](modpack-configuration.md#extra-level-limits).
 
 ```toml
 [access]
@@ -14,6 +14,7 @@ unlockRules = [
     "enchanting any advancement:minecraft:story/enter_the_nether tag:pack.enchanting",
     "minecraft:efficiency any advancement:minecraft:story/mine_diamond",
     "neoenchants:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
+    "neoveinminer:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
     "overenchanting any advancement:minecraft:end/kill_dragon"
 ]
 ```
@@ -26,8 +27,10 @@ Each line locks its target automatically. You can leave both access switches off
 |---|---|
 | Ordinary table purchases | Enter the Nether **or** receive the `pack.enchanting` player tag |
 | Efficiency | Also complete the Diamonds! advancement |
-| Vein Mine from NeoEnchants | Also complete Diamonds! **and** have the `pack.miner` tag |
+| Vein Mine from NeoEnchants or NeoVeinminer | Also complete Diamonds! **and** have the `pack.miner` tag |
 | Levels above the loaded cap | Also complete the dragon kill advancement |
+
+The two Vein Mine rules cover separate enchantment IDs. You can keep both lines when [switching mods](modpack-configuration.md#upgrading-to-102). Starforge ignores IDs that are absent from the game.
 
 All applicable lines must pass. A player with general access and the dragon advancement still needs the Vein Mine conditions to buy Vein Mine VI. An advancement can come from vanilla, a mod or a datapack. A missing advancement counts as incomplete. Tags are exact, case-sensitive player tags set by the vanilla `/tag` command.
 

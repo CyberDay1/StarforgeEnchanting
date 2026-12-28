@@ -7,6 +7,8 @@ diamondsPerLevel = 1
 [overenchanting]
 extraLevels = 2
 extraLevelMultiplier = 2.0
+moddedExtraLevels = -1
+enchantmentLimits = []
 
 [access]
 requireEnchantingAccess = false
@@ -17,8 +19,9 @@ unlockRules = [
     "enchanting any advancement:minecraft:story/enter_the_nether tag:pack.enchanting",
     # Efficiency needs the Diamonds! advancement.
     "minecraft:efficiency any advancement:minecraft:story/mine_diamond",
-    # Vein Mine needs BOTH Diamonds! and the pack.miner tag.
+    # Vein Mine needs BOTH Diamonds! and the pack.miner tag. Only installed IDs apply.
     "neoenchants:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
-    # Defeat the Ender Dragon to buy extra levels on accessible enchantments.
+    "neoveinminer:vein_mine all advancement:minecraft:story/mine_diamond tag:pack.miner",
+    # Defeat the Ender Dragon to buy extra levels where the limits allow them.
     "overenchanting any advancement:minecraft:end/kill_dragon"
 ]

@@ -8,9 +8,9 @@ nav_order: 1
 
 ## Which file to edit
 
-Install matching Starforge builds on the server and clients. Version 1.0.1 uses network protocol 5. In singleplayer, the integrated server reads the instance configuration.
+Install matching Starforge builds on the server and clients. Version 1.0.2 uses network protocol 6. In singleplayer, the integrated server reads the instance configuration.
 
-Start the game or server once to generate `config/starforge_enchanting-server.toml`. Edit it while the server is stopped, then restart. For a pack that wants two extra levels, use the [example TOML](starforge_enchanting-server.toml). The shipped defaults keep normal enchantment limits and require no unlocks.
+Start the game or server once to generate `config/starforge_enchanting-server.toml`. Edit it while the server is stopped, then restart. For a pack that wants up to two extra levels, use the [example TOML](starforge_enchanting-server.toml). The shipped defaults keep normal enchantment limits and require no unlocks.
 
 NeoForge also supports a world-specific file of the same name. Use the world's `serverconfig/` folder on 1.21.1, 26.1.2 and 26.2, or `syncedconfig/` on 26.3 and 26.4.1. A world override takes precedence over the instance file.
 
@@ -24,16 +24,58 @@ Use one pair of brackets for each section header, such as `[pricing]`, `[overenc
 | `pricing` | `diamondsPerLevel` | 1 | 0 to 65,535 diamonds |
 | `overenchanting` | `extraLevels` | 0 | 0 to 254 |
 | `overenchanting` | `extraLevelMultiplier` | 2.0 | 1.0 to 100.0 |
+| `overenchanting` | `moddedExtraLevels` | -1 | -1 to 254 |
+| `overenchanting` | `enchantmentLimits` | `[]` | Up to 256 unique IDs, each with a limit from 0 to 255 |
 
 The global price applies to every enchantment. Zero disables that currency. Setting both prices to zero makes purchases free. Creative players skip payment and still need access. The table spends stored diamonds first, then the buyer's inventory and offhand.
 
 Use whole numbers for both prices and the number of extra levels. Only the multiplier accepts fractions. Invalid values disable purchases. Look for `Starforge purchases disabled` in the server log, correct the named setting and reopen the table after the configuration reloads.
 
-Starforge starts from each enchantment's loaded maximum, including changes made by mods and datapacks. Extra levels apply to every offered enchantment, up to the item storage limit of 255. Existing higher levels remain on the item. Item compatibility, conflicts and the `starforge_enchanting:offered` tag still apply.
-
-Test high levels on the intended equipment. Vanilla anvils can cap an enchantment transferred from a book, and some effects stop scaling. Piercing can fail above level 127. With vanilla fishing, fish never bite at Lure VI or higher.
-
 Check that players can afford at least one level at a time. Under standard stack limits, 36 inventory slots, the offhand and the table together hold at most 2,432 diamonds. Starforge skips armor slots, even if a mod lets players equip diamonds there.
+
+## Extra level limits
+
+**`extraLevels = 0` disables all extra levels**, even for enchantments with an override. A positive value sets how many levels Starforge can add above each enchantment's normal maximum. Starforge reads that maximum from the loaded definition, including changes made by mods and datapacks. The table stops at level 255.
+
+Within that ceiling, the table uses the first matching rule.
+
+1. **Exact ID.** An entry in `enchantmentLimits` sets an absolute maximum. Use `0` to disable extra levels for that ID. A limit at or below the normal maximum leaves all normal levels available.
+2. **Vanilla.** IDs in the `minecraft` namespace use the [vanilla limits](#vanilla-limits) below.
+3. **Other namespaces.** `moddedExtraLevels = -1` follows `extraLevels`. Use `0` to allow only normal levels, or a positive number to limit how many extra levels a modded enchantment can gain.
+
+```toml
+[overenchanting]
+extraLevels = 3
+extraLevelMultiplier = 2.0
+moddedExtraLevels = 1
+enchantmentLimits = ["minecraft:efficiency=8", "neoveinminer:vein_mine=0"]
+```
+
+With the usual Efficiency cap of V, this lets players buy VIII. Reducing `extraLevels` to 2 brings the limit back to VII. Vein Mine from NeoVeinminer stays at its normal maximum. Other modded enchantments can gain one extra level.
+
+Use the exact ID shown when you hover over the search result. For [NeoEnchants](COMPATIBILITY.md#neoenchants), use `neoenchants:vein_mine=0` instead. Each ID must be lowercase and at most 256 characters including the namespace and colon. A duplicate ID or malformed entry blocks purchases until corrected.
+
+### Vanilla limits
+
+These limits assume the usual vanilla definitions. Players still need enough `extraLevels`, access to the enchantment and a compatible item. The [offered tag](ENCHANTMENTS.md) controls which enchantments appear.
+
+| Maximum | Enchantments |
+|---|---|
+| VII | Bane of Arthropods, Density, Efficiency, Impaling, Power, Sharpness, Smite |
+| VI | Blast Protection, Breach, Feather Falling, Fire Protection, Piercing, Projectile Protection |
+| V | Fortune, Looting, Loyalty, Luck of the Sea, Lunge (26.x), Lure, Protection, Respiration, Riptide, Sweeping Edge, Thorns, Unbreaking |
+| IV | Fire Aspect, Knockback, Punch, Quick Charge |
+| Normal maximum | All other vanilla enchantments, including Aqua Affinity, Channeling, Depth Strider, Flame, Infinity, Multishot and Silk Touch |
+
+Four pieces with Protection V reach the shared protection cap. Combining other protection effects can also reach that cap. Test higher overrides on the intended equipment. Quick Charge V reduces charging time to zero, Lure VI can prevent fish from biting and Piercing can fail above level 127. Vanilla anvils can lower extra levels when transferring an enchantment from a book.
+
+### Upgrading to 1.0.2
+
+Update the server and all clients together. Keep your existing prices, unlock rules and `extraLevels`. If your pack already allows extra levels, review the new vanilla limits. For example, a pack with `extraLevels = 3` used to offer Efficiency VIII. Add `"minecraft:efficiency=8"` to `enchantmentLimits` to keep offering it. Modded enchantments keep the previous behavior with the default `moddedExtraLevels = -1`.
+
+Starforge preserves higher levels already on items. If a datapack raises the normal maximum above a listed limit, players can still buy through that new normal maximum at the regular price.
+
+**Switching from NeoVeinminer to NeoEnchants?** The enchantment IDs change. A lock on `neoveinminer:vein_mine` leaves `neoenchants:vein_mine` unlocked. Update IDs in `lockedEnchantments`, `unlockRules`, `enchantmentLimits` and any scripts that check them. The [example unlock rules](UNLOCKS.md) cover both IDs. If you use the [KubeJS example](KUBEJS.md#try-the-example-script), update quest rewards and existing players' tags from `pack.unlock.neoveinminer+vein_mine` to `pack.unlock.neoenchants+vein_mine`.
 
 ## What an upgrade costs
 

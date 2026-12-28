@@ -26,7 +26,18 @@ extraLevels = 2
 extraLevelMultiplier = 2.0
 ```
 
-With the default base price and a loaded cap of V, going from V to VII costs **640 XP points and four diamonds**. Levels VI and VII each cost twice the normal rate. This setting affects every offered enchantment.
+At the default price, upgrading Efficiency V to VII costs **640 XP points and four diamonds**. Each extra level costs twice the normal rate. With these settings, Protection stops at V and Silk Touch stays at I. See the [vanilla limits](modpack-configuration.md#vanilla-limits).
+
+## Limit extra levels to selected modded enchantments
+
+```toml
+[overenchanting]
+extraLevels = 2
+moddedExtraLevels = 0
+enchantmentLimits = ["neoenchants:vein_mine=6", "minecraft:fortune=0"]
+```
+
+If [NeoEnchants](COMPATIBILITY.md#neoenchants) sets Vein Mine's normal maximum to V, players can buy VI. Other modded enchantments stay at their normal limits. Fortune also stays at its normal maximum, while other vanilla enchantments follow the built-in limits. To allow one extra level on other modded enchantments, change `moddedExtraLevels` to `1`.
 
 ## Gate Vein Mine with a quest
 
@@ -50,7 +61,7 @@ extraLevelMultiplier = 3.0
 unlockRules = ["overenchanting any advancement:minecraft:end/kill_dragon"]
 ```
 
-Everyone can buy normal levels. Once the player has the advancement, the table offers one more level at triple the base price.
+Everyone can buy normal levels. Once the player has the advancement, eligible enchantments gain one more level at triple the base price.
 
 ## Require a milestone and a permission
 
