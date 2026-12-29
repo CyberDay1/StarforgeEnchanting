@@ -2,8 +2,11 @@ package com.cyberday1.starforge.common;
 
 import com.cyberday1.starforge.Starforge;
 import com.cyberday1.starforge.adapter.Mc;
+import com.cyberday1.starforge.compat.ApothicLevels;
+import com.cyberday1.starforge.compat.ClaimAccess;
 import com.cyberday1.starforge.neoforge.ServerConfig;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -26,6 +29,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.CommonHooks;
 import org.jetbrains.annotations.Nullable;
@@ -61,6 +65,7 @@ public final class TableMenu extends AbstractContainerMenu {
 
     private final Player owner;
     private final Pricing pricing;
+    private final Map<Holder<Enchantment>, Integer> apothicCeilings;
     private final TableAccess access;
     private final Level level;
     /** Null on the client. */
@@ -69,6 +74,8 @@ public final class TableMenu extends AbstractContainerMenu {
     private @Nullable ItemStack lastOffhand;
     private final DataSlot revision = addDataSlot(DataSlot.standalone());
     private final DataSlot rejection = addDataSlot(DataSlot.standalone());
+    private final DataSlot noOffers = addDataSlot(DataSlot.standalone());
+    private int checkedTags = -1;
     private final SimpleContainer input = new SimpleContainer(1) {
         private ItemStack previous = ItemStack.EMPTY;
 
@@ -86,7 +93,8 @@ public final class TableMenu extends AbstractContainerMenu {
     };
 
     public TableMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
-        this(id, inventory, inventory.player, null, Pricing.CODEC.decode(buffer), TableAccess.CODEC.decode(buffer));
+        this(id, inventory, inventory.player, null, Pricing.CODEC.decode(buffer),
+            TableAccess.CODEC.decode(buffer), ApothicLevels.CODEC.decode(buffer));
     }
 
     TableMenu(int id, Inventory inventory, ServerPlayer owner, TableBlockEntity table) {
@@ -94,22 +102,31 @@ public final class TableMenu extends AbstractContainerMenu {
     }
 
     private TableMenu(int id, Inventory inventory, ServerPlayer owner, TableBlockEntity table, ServerConfig.Policy policy) {
-        this(id, inventory, owner, table, policy.pricing(), TableAccess.resolve(owner, policy.access()));
+        this(id, inventory, owner, table, policy.pricing(), TableAccess.resolve(owner, policy.access()),
+            ApothicLevels.snapshot(owner.level(), policy.pricing(), policy.useApothicEnchantingLimits()));
     }
 
-    private TableMenu(int id, Inventory inventory, Player owner, @Nullable TableBlockEntity table, Pricing pricing, TableAccess access) {
+    private TableMenu(int id, Inventory inventory, Player owner, @Nullable TableBlockEntity table, Pricing pricing,
+                      TableAccess access, Map<Holder<Enchantment>, Integer> apothicCeilings) {
         super(Starforge.menu.get(), id);
         this.owner = owner;
         this.pricing = pricing;
+        this.apothicCeilings = Map.copyOf(apothicCeilings);
         this.access = access;
         this.level = owner.level();
         this.table = table;
+        syncOffers();
         payment = table == null ? new SimpleContainer(1) : table.diamonds();
         addSlot(new InputSlot(input));
         addSlot(new PlainSlot(payment, 0, DIAMOND_X, DIAMOND_Y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return stack.is(Items.DIAMOND);
+                return stack.is(Items.DIAMOND) && stillValid(owner);
+            }
+
+            @Override
+            public boolean mayPickup(Player player) {
+                return stillValid(player);
             }
         });
         for (int i = 9; i < 36; i++) {
@@ -135,26 +152,42 @@ public final class TableMenu extends AbstractContainerMenu {
             ItemStack stack = player.getOffhandItem();
             if (lastOffhand == null || !ItemStack.matches(lastOffhand, stack)) {
                 lastOffhand = stack.copy();
-                Mc.syncOffhand(player);
+                Mc.syncInventorySlot(player, Inventory.SLOT_OFFHAND);
             }
         }
     }
 
     @Override
     public void broadcastChanges() {
+        syncOffers();
         super.broadcastChanges();
         syncOffhand();
     }
 
     @Override
     public void sendAllDataToRemote() {
+        syncOffers();
         super.sendAllDataToRemote();
         syncOffhand();
+    }
+
+    // A client can receive an old tag even when the server has no bound holders left.
+    private void syncOffers() {
+        int tags = TableSelection.tagRevision();
+        if (table != null && checkedTags != tags) {
+            noOffers.set(Rules.hasOffers(level) ? 0 : 1);
+            checkedTags = tags;
+        }
+    }
+
+    public boolean offersAvailable() {
+        return noOffers.get() == 0;
     }
 
     void writeSettings(RegistryFriendlyByteBuf buffer) {
         Pricing.CODEC.encode(buffer, pricing);
         TableAccess.CODEC.encode(buffer, access);
+        ApothicLevels.CODEC.encode(buffer, apothicCeilings);
     }
 
     public Pricing pricing() {
@@ -165,11 +198,18 @@ public final class TableMenu extends AbstractContainerMenu {
         return access;
     }
 
+    /** Apothic ceilings can only reduce a pack's Starforge limits, including explicit overrides. */
+    public int configuredMax(Holder<Enchantment> ench) {
+        int ceiling = apothicCeilings.getOrDefault(ench, Enchantment.MAX_LEVEL);
+        return ceiling == ApothicLevels.UNAVAILABLE ? 0 : Math.min(pricing.maxLevel(ench), ceiling);
+    }
+
     public int maxLevel(Holder<Enchantment> ench) {
         if (access.locked(Rules.id(ench))) {
             return 0;
         }
-        return access.overenchanting() ? pricing.maxLevel(ench) : Pricing.normalMax(ench);
+        int limit = configuredMax(ench);
+        return access.overenchanting() ? limit : Math.min(limit, Pricing.normalMax(ench));
     }
 
     public @Nullable Component ruledOut(ItemStack stack, Holder<Enchantment> ench) {
@@ -178,9 +218,17 @@ public final class TableMenu extends AbstractContainerMenu {
         }
         int max = maxLevel(ench);
         if (max == 0) {
+            int ceiling = apothicCeilings.getOrDefault(ench, Enchantment.MAX_LEVEL);
+            if (ceiling == ApothicLevels.UNAVAILABLE) {
+                return Component.translatable("starforge_enchanting.limits_unavailable");
+            }
+            if (ceiling == 0) {
+                return Component.translatable("starforge_enchanting.apothic_disabled");
+            }
             return Component.translatable("starforge_enchanting.enchantment_locked");
         }
-        if (!access.overenchanting() && pricing.maxLevel(ench) > max && Rules.levelOn(stack, ench) >= max) {
+        int current = Rules.levelOn(stack, ench);
+        if (!access.overenchanting() && current >= max && current < configuredMax(ench)) {
             return Component.translatable("starforge_enchanting.extra_locked");
         }
         return Rules.ruledOut(stack, ench, max);
@@ -250,7 +298,9 @@ public final class TableMenu extends AbstractContainerMenu {
         }
         // A menu snapshot is a preview. Revoked grants and changed prices must take effect before payment.
         var policy = ServerConfig.policy();
-        if (!pricing.equals(policy.pricing()) || !TableAccess.allows(player, policy.access(), ask.enchantment(), to > Pricing.normalMax(ench))) {
+        if (!pricing.equals(policy.pricing())
+                || to > ApothicLevels.current(ench, policy.useApothicEnchantingLimits())
+                || !TableAccess.allows(player, policy.access(), ask.enchantment(), to > Pricing.normalMax(ench))) {
             return reject(Rejection.SETTINGS_CHANGED);
         }
         Rules.Quote quote = quote(ench, on, to);
@@ -269,7 +319,7 @@ public final class TableMenu extends AbstractContainerMenu {
         // The item can mutate its argument or return a different item. Only commit a valid result.
         List<EnchantmentInstance> enchantments = List.of(new EnchantmentInstance(ench, to));
         ItemStack out = stack.getItem().applyEnchantments(stack.copy(), enchantments);
-        if (out == null || out.getCount() != 1 || Rules.levelOn(out, ench) != to) {
+        if (!validOutput(player, stack, out, ench, to, policy)) {
             return reject(Rejection.ITEM_REFUSED);
         }
         if (!quote.free()) {
@@ -286,6 +336,43 @@ public final class TableMenu extends AbstractContainerMenu {
         player.awardStat(Stats.ENCHANT_ITEM);
         Mc.enchantedItem(player, out, to - on);
         level.playSound(null, table.getBlockPos(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1, level.getRandom().nextFloat() * 0.1F + 0.9F);
+        return true;
+    }
+
+    private boolean validOutput(ServerPlayer player, ItemStack input, @Nullable ItemStack output,
+                                Holder<Enchantment> purchased, int to, ServerConfig.Policy policy) {
+        if (output == null || output.getCount() != 1) {
+            return false;
+        }
+        ItemEnchantments before = EnchantmentHelper.getEnchantmentsForCrafting(input);
+        ItemEnchantments after = EnchantmentHelper.getEnchantmentsForCrafting(output);
+        if (after.getLevel(purchased) != to) {
+            return false;
+        }
+        for (var existing : before.keySet()) {
+            if (!existing.equals(purchased) && after.getLevel(existing) != before.getLevel(existing)) {
+                return false;
+            }
+        }
+        // A conversion can activate stored book enchantments or add others through an item hook.
+        // Leave unrelated pre-existing pairs alone, but never introduce a new conflict.
+        for (var applied : after.keySet()) {
+            if (!applied.equals(purchased)) {
+                if (before.getLevel(applied) > 0) {
+                    continue;
+                }
+                // A grant for this additional enchantment may have expired since the menu opened.
+                int added = after.getLevel(applied);
+                if (added > maxLevel(applied)
+                        || added > ApothicLevels.current(applied, policy.useApothicEnchantingLimits())
+                        || !TableAccess.allows(player, policy.access(), Rules.id(applied), added > Pricing.normalMax(applied))) {
+                    return false;
+                }
+            }
+            if (Rules.conflict(output, applied) != null) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -311,7 +398,8 @@ public final class TableMenu extends AbstractContainerMenu {
         // The client has no table reference and defers to the server.
         return table == null || (who == owner && who instanceof ServerPlayer p
             && !p.isDeadOrDying() && p.level() == level && !table.isRemoved()
-            && level.getBlockEntity(table.getBlockPos()) == table && Mc.inReach(p, table.getBlockPos()));
+            && level.getBlockEntity(table.getBlockPos()) == table && Mc.inReach(p, table.getBlockPos())
+            && ClaimAccess.mayUse(p, table.getBlockPos()));
     }
 
     @Override
@@ -323,6 +411,11 @@ public final class TableMenu extends AbstractContainerMenu {
             giveBack(p, carried);
             // Returned items can merge into the offhand, even back to its pre-open count.
             syncOffhand();
+            // A click predicted just before access was lost can leave a client-only stack.
+            // Vanilla drops that click and only compares later changes against server history.
+            if (p.isAlive() && !p.hasDisconnected() && !stillValid(p)) {
+                p.inventoryMenu.sendAllDataToRemote();
+            }
         }
         super.removed(who);
     }
@@ -358,7 +451,9 @@ public final class TableMenu extends AbstractContainerMenu {
             }
             inventory.add(slot, stack.split(room));
         }
-        if (!stack.isEmpty()) {
+        if (!stack.isEmpty() && keep) {
+            MenuOverflow.drop(player, stack);
+        } else if (!stack.isEmpty()) {
             Containers.dropItemStack(player.level(), player.getX(), player.getY() + 0.5, player.getZ(), stack);
         }
     }
@@ -367,6 +462,9 @@ public final class TableMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player who, int index) {
+        if (!stillValid(who)) {
+            return ItemStack.EMPTY;
+        }
         Slot slot = slots.get(index);
         if (!slot.hasItem()) {
             return ItemStack.EMPTY;

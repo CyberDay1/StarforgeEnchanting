@@ -1,6 +1,5 @@
 package com.cyberday1.starforge.compat.kubejs;
 
-import com.cyberday1.starforge.adapter.Mc;
 import com.cyberday1.starforge.api.StarforgeAccessEvent;
 import dev.latvian.mods.kubejs.event.EventGroup;
 import dev.latvian.mods.kubejs.event.EventGroupRegistry;
@@ -52,7 +51,11 @@ public final class StarforgeKubeJSPlugin implements KubeJSPlugin {
 
         /** Vanilla command tags have a different accessor in 26.x. */
         public boolean hasTag(String tag) {
-            return Mc.hasPlayerTag(getPlayer(), tag);
+            return check.hasTag(tag);
+        }
+
+        public boolean hasAdvancement(@Nullable String id) {
+            return check.hasAdvancement(id);
         }
 
         public void grant() {

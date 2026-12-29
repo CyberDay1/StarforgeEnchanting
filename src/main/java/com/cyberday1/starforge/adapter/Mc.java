@@ -10,7 +10,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -95,13 +94,13 @@ public final class Mc {
         //?}
     }
 
-    /** The table menu does not mirror the offhand, so send that slot directly to its owner. */
-    public static void syncOffhand(ServerPlayer player) {
+    /** Address the player's inventory directly, even if the client already closed the table. */
+    public static void syncInventorySlot(ServerPlayer player, int slot) {
         //? if >=26 {
-        /*player.connection.send(player.getInventory().createInventoryUpdatePacket(Inventory.SLOT_OFFHAND));
+        /*player.connection.send(player.getInventory().createInventoryUpdatePacket(slot));
         *///?} else {
         player.connection.send(new ClientboundContainerSetSlotPacket(
-            ClientboundContainerSetSlotPacket.PLAYER_INVENTORY, 0, Inventory.SLOT_OFFHAND, player.getOffhandItem()));
+            ClientboundContainerSetSlotPacket.PLAYER_INVENTORY, 0, slot, player.getInventory().getItem(slot)));
         //?}
     }
 

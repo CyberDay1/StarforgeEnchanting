@@ -14,7 +14,7 @@ description: Calculate the XP points and diamonds needed to upgrade an enchantme
     <label>Target level<input id="target" name="target" type="number" min="1" max="255" value="5" required></label>
     <label>Normal limit<input id="limit" name="limit" type="number" min="1" max="255" value="5" required></label>
   </div>
-  <output for="current target limit xp diamonds extra multiplier modded cap" aria-live="polite" aria-atomic="true">
+  <output for="current target limit xp diamonds extra multiplier modded cap apothic" aria-live="polite" aria-atomic="true">
     <span class="forge-price"><span class="xp"></span><span class="diamond"></span></span>
     <span id="breakdown"></span>
   </output>
@@ -27,8 +27,10 @@ description: Calculate the XP points and diamonds needed to upgrade an enchantme
       <label>Extra level multiplier<input id="multiplier" name="multiplier" type="number" min="1" max="100" step="any" value="2" required></label>
       <label>Modded extra levels<input id="modded" name="modded" type="number" min="-1" max="254" value="-1" required></label>
       <label>Enchantment cap<input id="cap" name="cap" type="number" min="0" max="255" placeholder="Use modded setting"></label>
+      <label>Apothic ceiling<input id="apothic" name="apothic" type="number" min="0" max="255" placeholder="Off"></label>
     </div>
     <p>Enter the <a href="{{ '/modpack-configuration.html' | relative_url }}#vanilla-limits">vanilla cap</a> or the pack's override as a level number. Use 0 to keep the normal limit. For a modded enchantment without an override, leave the cap blank. A modded setting of -1 uses the global allowance.</p>
+    <p>Leave the Apothic ceiling blank unless the pack enables <a href="{{ '/modpack-configuration.html' | relative_url }}#apothic-enchanting-ceilings">Apothic Enchanting limits</a>. Enter the lower of the advertised maximum and any active effect cap. A ceiling of 0 blocks purchases. Extra-level pricing still starts above the normal limit.</p>
   </details>
   <div class="forge-actions">
     <button type="button" class="btn btn-primary" id="try-extra">Try extra levels</button>

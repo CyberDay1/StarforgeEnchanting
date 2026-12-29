@@ -20,9 +20,14 @@
       return;
     }
     const values = Object.fromEntries(fields.map(field => [field.name, field.valueAsNumber]));
-    const {current, target, limit, extra, multiplier, modded, cap} = values;
+    const {current, target, limit, extra, multiplier, modded, cap, apothic} = values;
     const fallback = limit + (modded < 0 ? extra : modded);
-    const maximum = Math.min(255, limit + extra, Number.isNaN(cap) ? fallback : Math.max(limit, cap));
+    const ceiling = Number.isNaN(apothic) ? 255 : apothic;
+    const maximum = Math.min(ceiling, limit + extra, Number.isNaN(cap) ? fallback : Math.max(limit, cap));
+    if (ceiling === 0) {
+      breakdown.textContent = 'Apothic Enchanting disables this enchantment. No levels can be purchased.';
+      return;
+    }
     if (target <= current) {
       breakdown.textContent = 'Choose a target above the current level.';
       return;
@@ -51,7 +56,7 @@
     update();
   });
   form.querySelector('#try-extra').addEventListener('click', () => {
-    const example = {current: 3, target: 7, limit: 5, xp: 37, diamonds: 3, extra: 2, multiplier: 1.5, modded: -1, cap: 7};
+    const example = {current: 3, target: 7, limit: 5, xp: 37, diamonds: 3, extra: 2, multiplier: 1.5, modded: -1, cap: 7, apothic: ''};
     for (const field of fields) field.value = example[field.name];
     form.querySelector('details').open = true;
     update();

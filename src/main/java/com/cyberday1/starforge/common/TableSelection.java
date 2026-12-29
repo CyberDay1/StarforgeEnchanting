@@ -1,9 +1,12 @@
 package com.cyberday1.starforge.common;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -20,15 +23,21 @@ public final class TableSelection {
 
     private int tagRevision;
     private int inputRevision;
+    private boolean available = true;
     private ItemStack shown = ItemStack.EMPTY;
     private String query = "";
     private List<Holder<Enchantment>> all = List.of();
     private List<Holder<Enchantment>> offers = List.of();
+    private final Map<String, String> sources = new HashMap<>();
     private @Nullable Holder<Enchantment> picked;
 
     /** Defer registry access to the next screen draw or click, including on an integrated server. */
     public static void tagsUpdated() {
         TAG_REVISION.incrementAndGet();
+    }
+
+    static int tagRevision() {
+        return TAG_REVISION.get();
     }
 
     /** Keep search and scroll together across upgrades, including a book's first enchantment. */
@@ -38,15 +47,20 @@ public final class TableSelection {
 
     /** A successful purchase, a swap (even identical stacks), or a tag reload requires a fresh choice. */
     public boolean refresh(Level world, ItemStack stack, int revision) {
-        int tags = TAG_REVISION.get();
-        if (inputRevision == revision && tagRevision == tags && ItemStack.matches(stack, shown)) {
+        return refresh(world, stack, revision, true);
+    }
+
+    public boolean refresh(Level world, ItemStack stack, int revision, boolean offersAvailable) {
+        int tags = tagRevision();
+        if (inputRevision == revision && tagRevision == tags && available == offersAvailable && ItemStack.matches(stack, shown)) {
             return false;
         }
         if (!sameList(shown, stack)) {
             query = "";
         }
         shown = stack.copy();
-        all = Rules.offers(world, stack);
+        available = offersAvailable;
+        all = available ? Rules.offers(world, stack) : List.of();
         inputRevision = revision;
         tagRevision = tags;
         picked = null;
@@ -75,10 +89,43 @@ public final class TableSelection {
     }
 
     private void filter() {
+        offers = filteredOffers();
+        sources.clear();
+        // Group the filtered results once, not on every frame or scroll.
+        var names = offers.stream().collect(Collectors.groupingBy(e -> Rules.name(e).getString().toLowerCase(Locale.ROOT)));
+        for (var group : names.values()) {
+            if (group.size() > 1) {
+                sources.putAll(sourceLabels(group.stream().map(Rules::id).toList()));
+            }
+        }
+    }
+
+    /** Compact @mod hints for IDs sharing one localized name. Number equal prefixes in stable ID order. */
+    public static Map<String, String> sourceLabels(List<String> ids) {
+        if (ids.size() < 2) {
+            return Map.of();
+        }
+        var groups = ids.stream().sorted().collect(Collectors.groupingBy(id -> {
+            String namespace = id.substring(0, id.indexOf(':'));
+            return "@" + (namespace.length() <= 6 ? namespace : namespace.substring(0, 5) + "…");
+        }));
+        Map<String, String> labels = new HashMap<>();
+        groups.forEach((source, matches) -> {
+            for (int i = 0; i < matches.size(); i++) {
+                labels.put(matches.get(i), matches.size() == 1 ? source : source + " " + (i + 1));
+            }
+        });
+        return labels;
+    }
+
+    public String sourceLabel(Holder<Enchantment> enchantment) {
+        return sources.isEmpty() ? "" : sources.getOrDefault(Rules.id(enchantment), "");
+    }
+
+    private List<Holder<Enchantment>> filteredOffers() {
         String text = query.strip();
         if (text.isEmpty()) {
-            offers = all;
-            return;
+            return all;
         }
         String namespace;
         if (text.startsWith("@")) {
@@ -89,7 +136,7 @@ public final class TableSelection {
             namespace = "";
         }
         String term = normalize(text);
-        offers = all.stream().filter(e -> matches(e, namespace, term)).toList();
+        return all.stream().filter(e -> matches(e, namespace, term)).toList();
     }
 
     private static boolean matches(Holder<Enchantment> ench, String namespace, String term) {

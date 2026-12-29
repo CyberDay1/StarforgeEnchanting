@@ -26,7 +26,7 @@ to `build.gradle.kts`. Change the filename to match the build you use.
 
 ```kotlin
 dependencies {
-    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.2+1.21.1.jar"))
+    compileOnly(files("libs/starforge_enchanting-neoforge-1.0.3+1.21.1.jar"))
 }
 ```
 
@@ -50,8 +50,24 @@ server. Your mod should register once from its constructor.
 | `player()` | `ServerPlayer` | The player using the table. |
 | `gate()` | `StarforgeAccessEvent.Gate` | The permission being checked. |
 | `enchantmentId()` | `@Nullable String` | The namespaced ID for `ENCHANTMENT`, otherwise `null`. |
+| `hasTag(String name)` | `boolean` | Checks an exact player tag on all five versions. |
+| `hasAdvancement(String id)` | `boolean` | Checks completion of a namespaced advancement. Missing or invalid IDs return false. |
 | `grant()` | `void` | Grants this check for this player. |
 | `granted()` | `boolean` | Whether a built-in rule or listener has already granted this check. |
+
+For example, enable `requireOverenchantingAccess` and set a positive `extraLevels`. Register this listener in your mod constructor to grant the extra-level gate to players with both requirements.
+
+```java
+NeoForge.EVENT_BUS.addListener((StarforgeAccessEvent event) -> {
+    if (event.gate() == StarforgeAccessEvent.Gate.OVERENCHANTING
+            && event.hasTag("pack.master")
+            && event.hasAdvancement("minecraft:story/obtain_armor")) {
+        event.grant();
+    }
+});
+```
+
+A grant does not override [claim protection or level ceilings](COMPATIBILITY.md#open-parties-and-claims).
 
 ### Which checks run
 
@@ -75,18 +91,17 @@ Starforge builds a preview when the player opens the menu. It checks
 individually locked IDs only for enchantments registered on the server.
 Registered enchantments can trigger a preview event even if the table
 doesn't offer them or the input slot is empty.
-Before payment, the server checks the relevant gates again. A failed
-general check can stop the remaining checks.
+Before payment, the server checks the relevant gates again. This includes
+enchantments that become active when an item changes form, such as a book
+becoming an enchanted book. A failed general check can stop the remaining checks.
 
 ---
 
 ## Example integration
 
 This listener uses vanilla player tags as a stand-in for your mod's progress
-data. Call `PackAccess.register()` once from your mod constructor.
-
-> **1.21.1 and 26.x** use different player tag accessors. The example targets
-> 26.x. On 1.21.1 replace `event.player().entityTags()` with `event.player().getTags()`.
+data. The same code works on all five builds. Call `PackAccess.register()` once
+from your mod constructor.
 
 ```java
 import com.cyberday1.starforge.api.StarforgeAccessEvent;
@@ -98,13 +113,12 @@ public final class PackAccess {
     }
 
     private static void check(StarforgeAccessEvent event) {
-        var tags = event.player().entityTags();
         String required = switch (event.gate()) {
             case ENCHANTING -> "pack.enchanting";
             case OVERENCHANTING -> "pack.overenchanting";
             case ENCHANTMENT -> "pack.unlock." + event.enchantmentId().replace(':', '+').replace("/", "++");
         };
-        if (tags.contains(required)) event.grant();
+        if (event.hasTag(required)) event.grant();
     }
 }
 ```

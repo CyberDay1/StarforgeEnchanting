@@ -23,11 +23,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackLinkedSet;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -40,9 +44,54 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.util.InsertableLinkedOpenCustomHashSet;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 
 final class TableBlockTests {
     private TableBlockTests() {}
+
+    static void creativeTabs(GameTestHelper h) {
+        var key = CreativeModeTabs.FUNCTIONAL_BLOCKS;
+        var registry = h.getLevel().registryAccess();
+        var tab = registry.lookupOrThrow(Registries.CREATIVE_MODE_TAB).get(key).orElseThrow().value();
+        var parameters = new CreativeModeTab.ItemDisplayParameters(h.getLevel().enabledFeatures(), true, registry);
+        var mod = ModList.get().getModContainerById(Starforge.MOD_ID).orElseThrow();
+        // Each list can independently contain neither item, the anchor, our table, or both.
+        for (int parentMask = 0; parentMask < 4; parentMask++) {
+            for (int searchMask = 0; searchMask < 4; searchMask++) {
+                var parent = tabEntries(parentMask);
+                var search = tabEntries(searchMask);
+                var event = new BuildCreativeModeTabContentsEvent(tab, key, parameters, parent, search);
+                mod.acceptEvent(event);
+                checkTab(h, parent, parentMask);
+                checkTab(h, search, searchMask);
+            }
+        }
+        h.succeed();
+    }
+
+    private static InsertableLinkedOpenCustomHashSet<ItemStack> tabEntries(int mask) {
+        var entries = new InsertableLinkedOpenCustomHashSet<ItemStack>(ItemStackLinkedSet.TYPE_AND_TAG);
+        if ((mask & 1) != 0) {
+            entries.add(new ItemStack(Items.ENCHANTING_TABLE));
+        }
+        entries.add(new ItemStack(Items.ANVIL));
+        if ((mask & 2) != 0) {
+            entries.add(new ItemStack(Starforge.item.get()));
+        }
+        return entries;
+    }
+
+    private static void checkTab(GameTestHelper h, InsertableLinkedOpenCustomHashSet<ItemStack> entries, int mask) {
+        Item table = Starforge.item.get();
+        List<Item> expected = switch (mask) {
+            case 1 -> List.of(Items.ENCHANTING_TABLE, table, Items.ANVIL);
+            case 3 -> List.of(Items.ENCHANTING_TABLE, Items.ANVIL, table);
+            default -> List.of(Items.ANVIL, table);
+        };
+        eq(h, entries.stream().map(ItemStack::getItem).toList(), expected, "Creative list with mask " + mask);
+    }
 
     static void registration(GameTestHelper h) {
         List<String> found = new ArrayList<>();

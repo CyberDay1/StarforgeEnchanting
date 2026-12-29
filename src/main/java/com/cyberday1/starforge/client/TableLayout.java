@@ -239,7 +239,8 @@ final class TableLayout {
         ItemStack shown = selection.shown();
         List<Holder<Enchantment>> offers = selection.offers();
         if (offers.isEmpty()) {
-            g.centered(g.clip(tr("no_matches"), LIST_W), ox + LIST_X + LIST_W / 2, oy + LIST_Y + 32, DIM, false);
+            String key = selection.totalOffers() == 0 ? "no_offers" : "no_matches";
+            g.centered(g.clip(tr(key), LIST_W), ox + LIST_X + LIST_W / 2, oy + LIST_Y + 32, DIM, false);
         }
         for (int i = top; i < Math.min(top + ROWS, offers.size()); i++) {
             Holder<Enchantment> ench = offers.get(i);
@@ -267,6 +268,13 @@ final class TableLayout {
                 g.textRight(s, right, y + 2, open ? MINT : muted);
                 right -= g.font().width(s);
             }
+            String source = selection.sourceLabel(ench);
+            if (!source.isEmpty()) {
+                // Reserve the level or lock first. Keep distinguishing letters and numbers intact.
+                int width = Math.min(g.font().width(source), (right - x - 6) / 2);
+                right -= width + 4;
+                g.fit(source, right, y + 2, width, selected ? TEXT : DIM);
+            }
             g.text(g.clip(Rules.name(ench).getString(), right - x - 6), x + 3, y + 2, open ? WHITE : muted);
         }
         if (maxTop() > 0) {
@@ -278,7 +286,9 @@ final class TableLayout {
         int center = x + SIDE_W / 2;
         if (notice == TableMenu.Rejection.NONE) {
             promptStars(g, center, oy + SIDE_Y + 19);
-            g.centered(g.clip(tr(selection.offers().isEmpty() ? "search_hint" : "choose"), SIDE_W), center, oy + SIDE_Y + 48, DIM, false);
+            String hint = selection.totalOffers() == 0 ? "no_offers_hint" : selection.offers().isEmpty() ? "search_hint" : "choose";
+            var lines = g.font().split(Component.translatable("starforge_enchanting." + hint), SIDE_W);
+            g.wrapped(lines, center, oy + SIDE_Y + 48, 3, DIM, true);
             return;
         }
         var hint = g.font().split(Component.translatable("starforge_enchanting." + notice.key + "_hint"), SIDE_W);
@@ -312,7 +322,7 @@ final class TableLayout {
         String note = "";
         if (allowed && premium) {
             note = tr("multiplier", multiplier());
-        } else if (allowed && !menu.access().overenchanting() && menu.pricing().maxLevel(picked) > menu.maxLevel(picked)) {
+        } else if (allowed && !menu.access().overenchanting() && menu.configuredMax(picked) > menu.maxLevel(picked)) {
             note = tr("extra_lock_badge");
         }
         int width = SIDE_W;
@@ -360,11 +370,11 @@ final class TableLayout {
         return key == null ? null : Component.translatable("starforge_enchanting." + key);
     }
 
-    void drawPrice(Gfx g, int x, int oy, Rules.Quote q, int playerLevel, int level) {
+    void drawPrice(Gfx g, int x, int oy, Rules.Quote q, int shared, int playerLevel, int level, boolean review) {
         int y = oy + PRICE_Y;
         if (q.free()) {
             g.fit(tr("free"), x, y, SIDE_W, TEXT);
-            drawNotes(g, x, oy + NOTE_Y, q, playerLevel, level);
+            drawNotes(g, x, oy + NOTE_Y, q, shared, playerLevel, level, review);
             return;
         }
         g.sheet(x, y, 16, 228, 8, 8);
@@ -373,29 +383,34 @@ final class TableLayout {
         drawDiamond(g, x, y);
         drawPriceLine(g, x, y, formatDiamonds(q.diamonds()), q.diamonds(), q.haveDiamonds());
         if (q.affordable()) {
-            drawNotes(g, x, oy + NOTE_Y, q, playerLevel, level);
+            drawNotes(g, x, oy + NOTE_Y, q, shared, playerLevel, level, review);
             return;
         }
         y = oy + NOTE_Y;
-        for (Component line : q.shortage()) {
+        List<Component> shortage = q.shortage();
+        for (Component line : shortage) {
             g.fit(line.getString(), x, y, SIDE_W, RED);
             y += NOTE_STEP;
+        }
+        if (shortage.size() == 1 && (shared > 0 || review)) {
+            g.fit(tr("payment", shared, q.diamonds() - shared), x, y, SIDE_W, MINT);
         }
     }
 
     /** The split always has a reserved line when the table contributes to a purchase. */
-    private void drawNotes(Gfx g, int x, int y, Rules.Quote q, int playerLevel, int level) {
-        int shared = menu.fromTable(q);
+    private void drawNotes(Gfx g, int x, int y, Rules.Quote q, int shared, int playerLevel, int level, boolean review) {
         Component warning = warning(level);
         if (warning != null) {
             g.fit(warning.getString(), x, y, SIDE_W, 0xFFFFD68F);
+        } else if (review) {
+            g.fit(tr("payment_changed"), x, y, SIDE_W, 0xFFFFD68F);
         }
         if (q.free()) {
             return;
         }
-        if (shared > 0) {
+        if (shared > 0 || review) {
             g.fit(tr("payment", shared, q.diamonds() - shared), x, y + NOTE_STEP, SIDE_W, MINT);
-            if (warning != null) {
+            if (warning != null || review) {
                 return;
             }
         }
@@ -425,13 +440,13 @@ final class TableLayout {
         g.fit(balance, x + SIDE_W - balanceWidth, y, balanceWidth, DIM);
     }
 
-    void drawBuy(Gfx g, int x, int y, boolean hover, boolean ok) {
+    void drawBuy(Gfx g, int x, int y, boolean hover, boolean ok, boolean review) {
         g.sheet(x, y, GW, !ok ? 32 : hover ? 16 : 0, SIDE_W, BUY_H);
         if (ok) {
             stars.shine(g, x + 16, y + 7, 4, 1.5);
             stars.shine(g, x + SIDE_W - 17, y + 7, 4, 4.5);
         }
-        g.centered(g.clip(tr("enchant"), SIDE_W - 44), x + SIDE_W / 2, y + 4, ok ? WHITE : OFF_TEXT, ok);
+        g.centered(g.clip(tr(review ? "review_cost" : "enchant"), SIDE_W - 44), x + SIDE_W / 2, y + 4, ok ? WHITE : OFF_TEXT, ok);
     }
 
     /** Leave vanilla tooltips alone when the payment slot is occupied. */
@@ -446,7 +461,7 @@ final class TableLayout {
         Holder<Enchantment> picked = selection.picked();
         if (picked != null && in(x, y, SIDE_X, SIDE_Y, SIDE_W, LEVEL_Y - SIDE_Y)) {
             List<Component> lines = enchantmentInfo(font, picked);
-            if (menu.pricing().maxLevel(picked) > Pricing.normalMax(picked) && menu.ruledOut(selection.shown(), picked) == null) {
+            if (menu.configuredMax(picked) > Pricing.normalMax(picked) && menu.ruledOut(selection.shown(), picked) == null) {
                 addTooltip(lines, font, extraLevelHint(picked));
             }
             return lines;
@@ -455,11 +470,18 @@ final class TableLayout {
                 && menu.ruledOut(selection.shown(), picked) != null) {
             return enchantmentInfo(font, picked);
         }
-        if (picked != null && in(x, y, SIDE_X, NOTE_Y, SIDE_W, NOTE_STEP)) {
+        if (picked != null && in(x, y, SIDE_X, NOTE_Y, SIDE_W, NOTE_STEP * 2)) {
             String warning = warningKey(level);
             int current = Rules.levelOn(selection.shown(), picked);
-            if (warning != null && level > current && menu.quote(picked, current, level).affordable()) {
-                return tooltipLines(font, Component.translatable("starforge_enchanting." + warning + "_hint").withStyle(ChatFormatting.GOLD));
+            if (level > current) {
+                Rules.Quote price = menu.quote(picked, current, level);
+                if (!price.affordable() && price.shortage().size() == 2) {
+                    int shared = menu.fromTable(price);
+                    return tooltipLines(font, Component.translatable("starforge_enchanting.payment", shared, price.diamonds() - shared));
+                }
+                if (warning != null && price.affordable() && y < NOTE_Y + NOTE_STEP) {
+                    return tooltipLines(font, Component.translatable("starforge_enchanting." + warning + "_hint").withStyle(ChatFormatting.GOLD));
+                }
             }
         }
         if (searchVisible && in(x, y, LIST_X, SEARCH_Y, 12, ROW)) {
@@ -529,7 +551,7 @@ final class TableLayout {
         return Component.translatable("starforge_enchanting." + key, args).getString();
     }
 
-    private static String formatDiamonds(int n) {
+    static String formatDiamonds(int n) {
         return tr(n == 1 ? "diamond" : "diamonds", n);
     }
 }

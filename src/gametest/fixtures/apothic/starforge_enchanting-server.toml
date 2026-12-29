@@ -1,0 +1,5 @@
+# Use with Apothic Enchanting and STARFORGE_TESTS=apothic_levels.
+[overenchanting]
+useApothicEnchantingLimits = true
+extraLevels = 254
+enchantmentLimits = ["minecraft:efficiency=255", "minecraft:silk_touch=255"]

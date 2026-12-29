@@ -14,7 +14,6 @@ import static com.cyberday1.starforge.test.GameTestSupport.menu;
 import static com.cyberday1.starforge.test.GameTestSupport.place;
 import static com.cyberday1.starforge.test.GameTestSupport.tool;
 import static com.cyberday1.starforge.test.GameTestSupport.withPlayer;
-import static com.cyberday1.starforge.test.StarforgeTests.VEIN_NAMESPACE;
 
 import com.cyberday1.starforge.common.Experience;
 import com.cyberday1.starforge.common.Rules;
@@ -27,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -67,12 +67,27 @@ final class EnchantmentTests {
         TableSelection.tagsUpdated();
         h.assertTrue(selection.refresh(world, axe, 2) && selection.picked() == null, "ignored tag reload");
         selection.pick(efficiency);
+        h.assertTrue(selection.refresh(world, axe, 2, false) && selection.picked() == null
+            && selection.totalOffers() == 0, "kept a selection after the server lost all offers");
+        h.assertTrue(selection.refresh(world, axe, 2, true) && selection.offers().contains(efficiency),
+            "repaired server tag did not restore offers");
+        selection.pick(efficiency);
         axe.enchant(efficiency, 1);
         h.assertTrue(selection.refresh(world, axe, 2) && selection.picked() == null, "second purchase armed on success");
         h.succeed();
     }
 
     static void search(GameTestHelper h) {
+        // A dedicated server may have translation keys instead of the client's identical names.
+        String miner = "neoveinminer:vein_mine";
+        String enchants = "neoenchants:vein_mine";
+        eq(h, TableSelection.sourceLabels(List.of(miner)), Map.of(), "unique name needs no label");
+        eq(h, TableSelection.sourceLabels(List.of(miner, enchants)),
+            Map.of(miner, "@neove…", enchants, "@neoen…"), "distinct source prefixes");
+        eq(h, TableSelection.sourceLabels(List.of("pack:b", "pack:a")),
+            Map.of("pack:a", "@pack 1", "pack:b", "@pack 2"), "same namespace needs stable labels");
+        eq(h, TableSelection.sourceLabels(List.of("prefix_b:air", "prefix_a:air")),
+            Map.of("prefix_a:air", "@prefi… 1", "prefix_b:air", "@prefi… 2"), "same truncated prefix");
         TableSelection selection = new TableSelection();
         Level world = h.getLevel();
         ItemStack book = new ItemStack(Items.BOOK);
@@ -126,24 +141,36 @@ final class EnchantmentTests {
         h.succeed();
     }
 
-    static void searchNeoEnchants(GameTestHelper h) {
+    static void searchNeoEnchants(GameTestHelper h, List<String> companions) {
         TableSelection selection = new TableSelection();
         selection.refresh(h.getLevel(), new ItemStack(Items.BOOK), 1);
-        List<Holder<Enchantment>> mod = selection.offers().stream().filter(e -> Rules.id(e).startsWith(VEIN_NAMESPACE + ":")).toList();
-        h.assertTrue(!mod.isEmpty(), "missing " + VEIN_NAMESPACE + " offers");
-        for (String query : List.of("@neo", "@" + VEIN_NAMESPACE.toUpperCase(java.util.Locale.ROOT), VEIN_NAMESPACE + ":")) {
-            selection.search(query);
-            eq(h, selection.offers(), mod, "mod matches for " + query);
+        var all = selection.offers();
+        selection.search("@neo");
+        eq(h, selection.offers(), all.stream().filter(e -> Rules.id(e).startsWith("neo")).toList(), "prefix search");
+        for (String namespace : companions) {
+            var mod = all.stream().filter(e -> Rules.id(e).startsWith(namespace + ":")).toList();
+            h.assertTrue(!mod.isEmpty(), "missing " + namespace + " offers");
+            for (String query : List.of("@" + namespace.toUpperCase(java.util.Locale.ROOT), namespace + ":")) {
+                selection.search(query);
+                eq(h, selection.offers(), mod, "mod matches for " + query);
+            }
+            String vein = namespace + ":vein_mine";
+            for (String query : List.of(vein, "@" + namespace + " vein")) {
+                selection.search(query);
+                eq(h, selection.offers().stream().map(Rules::id).toList(), List.of(vein), "matches for " + query);
+                eq(h, selection.sourceLabel(selection.offers().getFirst()), "", "single result kept a source label");
+            }
         }
-        String vein = VEIN_NAMESPACE + ":vein_mine";
-        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", vein, "@" + VEIN_NAMESPACE + " vein", "@NeO  VeIn")) {
+        var veins = companions.stream().map(id -> id + ":vein_mine").sorted().toList();
+        for (String query : List.of("vein", "Vein Mine", "vein_mine", "Vein-Mine", "@NeO  VeIn")) {
             selection.search(query);
-            eq(h, selection.offers().stream().map(Rules::id).toList(), List.of(vein), "matches for " + query);
+            eq(h, selection.offers().stream().map(Rules::id).sorted().toList(), veins, "matches for " + query);
         }
         selection.search("@minecraft vein");
         h.assertTrue(selection.offers().isEmpty(), "mod search crossed namespaces");
         selection.search("@neo Ender Pull");
-        eq(h, selection.offers().stream().map(Rules::id).toList(), List.of(VEIN_NAMESPACE + ":ender_pull"), "hyphenated name");
+        eq(h, selection.offers().stream().map(Rules::id).sorted().toList(),
+            companions.stream().map(id -> id + ":ender_pull").sorted().toList(), "hyphenated name");
         h.succeed();
     }
 
@@ -232,8 +259,48 @@ final class EnchantmentTests {
         });
     }
 
+    static void transformedOutput(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            TableMenu m = menu(h, p);
+            fund(p, 1000, 5);
+            deposit(h, p, 1);
+            ItemStack fresh = tool(h, StarforgeTestMod.FRESH.get(), Enchantments.EFFICIENCY, 1, Enchantments.UNBREAKING, 2);
+            ItemStack silk = tool(h, Items.ENCHANTED_BOOK, Enchantments.SILK_TOUCH, 1);
+            ItemStack book = new ItemStack(Items.BOOK);
+            book.set(DataComponents.STORED_ENCHANTMENTS, silk.get(DataComponents.STORED_ENCHANTMENTS));
+            ItemStack changed = tool(h, Items.BOOK, Enchantments.UNBREAKING, 1);
+            ItemStack stored = tool(h, Items.ENCHANTED_BOOK, Enchantments.UNBREAKING, 2);
+            changed.set(DataComponents.STORED_ENCHANTMENTS, stored.get(DataComponents.STORED_ENCHANTMENTS));
+            ItemStack excessive = new ItemStack(Items.BOOK);
+            var overLimit = tool(h, Items.ENCHANTED_BOOK, Enchantments.SILK_TOUCH, 2);
+            excessive.set(DataComponents.STORED_ENCHANTMENTS, overLimit.get(DataComponents.STORED_ENCHANTMENTS));
+            for (ItemStack original : List.of(fresh, book, changed, excessive)) {
+                m.getSlot(INPUT).set(original.copy());
+                int revision = m.inputRevision();
+                if (original == book) {
+                    ask(h, p, Enchantments.FORTUNE, 0, 1);
+                } else {
+                    ask(h, p, Enchantments.EFFICIENCY, original == fresh ? 1 : 0, 5);
+                }
+                eq(h, m.rejection(), TableMenu.Rejection.ITEM_REFUSED, "unsafe transformation " + original);
+                h.assertTrue(ItemStack.matches(m.item(), original), "input changed on refusal");
+                eq(h, m.inputRevision(), revision, "revision on refusal");
+                eq(h, Experience.points(p) + "/" + Rules.diamonds(p) + "/" + m.diamonds().getCount(), "1000/5/1", "charged on refusal");
+            }
+
+            // A compatible request can still convert the same book and retain the hidden stored enchantment.
+            m.getSlot(INPUT).set(book);
+            ask(h, p, Enchantments.EFFICIENCY, 0, 1);
+            h.assertTrue(m.item().is(Items.ENCHANTED_BOOK), "compatible book refused");
+            eq(h, level(h, m.item(), Enchantments.SILK_TOUCH), 1, "stored Silk Touch lost");
+            eq(h, level(h, m.item(), Enchantments.EFFICIENCY), 1, "missing Efficiency");
+            eq(h, Experience.points(p) + "/" + Rules.diamonds(p) + "/" + m.diamonds().getCount(), "840/5/0", "compatible book charge");
+        });
+    }
+
     /** Exercise all NeoEnchants purchases available for this Minecraft version. */
-    static void neoEnchantsOffered(GameTestHelper h) {
+    static void neoEnchantsOffered(GameTestHelper h, String namespace) {
         record Target(String name, Item suitable, Item unsuitable) {}
         List<Target> targets = List.of(
             new Target("vein_mine", Items.IRON_PICKAXE, Items.IRON_AXE),
@@ -273,7 +340,7 @@ final class EnchantmentTests {
             TableMenu m = menu(h, p);
             List<String> book = offeredIds(h, new ItemStack(Items.BOOK));
             for (Target target : targets) {
-                String id = VEIN_NAMESPACE + ":" + target.name();
+                String id = namespace + ":" + target.name();
                 h.assertTrue(book.contains(id), id + " missing on book: " + book);
                 ResourceKey<Enchantment> key = registered.get(id);
                 Holder<Enchantment> enchantment = holder(h, key);
@@ -325,7 +392,7 @@ final class EnchantmentTests {
                 h.assertTrue(ItemStack.matches(m.item(), bought), id + " changed after rejected request");
                 eq(h, Experience.points(p) + "/" + Rules.diamonds(p), (1000 - max * 160) + "/" + (5 - max), id + " total charge");
                 if (LOGGER.isInfoEnabled()) {
-                    LOGGER.info("STARFORGE-{} bought {} {} on {}", VEIN_NAMESPACE.equals("neoveinminer") ? "NVM" : "NEOENCHANTS",
+                    LOGGER.info("STARFORGE-{} bought {} {} on {}", namespace.equals("neoveinminer") ? "NVM" : "NEOENCHANTS",
                         id, max, target.suitable());
                 }
                 click(p, INPUT, 0, "QUICK_MOVE");

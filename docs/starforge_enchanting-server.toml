@@ -10,6 +10,9 @@ extraLevelMultiplier = 2.0
 # -1 follows extraLevels. Use 0 for normal levels only or a positive number
 # to limit extra levels for modded enchantments without their own rule.
 moddedExtraLevels = -1
+# On 1.21.1 and 26.1.2, cap purchases at Apothic Enchanting's limits when installed.
+# This can only lower the final limit. It never waives a price or unlock.
+useApothicEnchantingLimits = false
 # Replace the empty list with absolute limits. A zero blocks extra levels for that ID.
 # For example, enchantmentLimits = ["minecraft:fortune=4", "neoenchants:vein_mine=0"]
 # These limits cannot raise the global ceiling or remove normal levels.

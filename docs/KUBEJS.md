@@ -96,7 +96,14 @@ The server checks the gates needed for the selected purchase again before paymen
 | `event.gate` | `ENCHANTING` for table access, `ENCHANTMENT` for one ID or `OVERENCHANTING` for extra levels. |
 | `event.enchantmentId` | The full ID for `ENCHANTMENT`. Both other gates supply `null`. |
 | `event.hasTag(name)` | Checks an exact vanilla player tag on either supported version. |
+| `event.hasAdvancement(id)` | Checks a completed advancement by full ID. Returns false for missing, malformed or incomplete advancements. |
 | `event.grant()` | Grants the current check. A later check reads the player's progress again. |
+
+### Require a tag and an advancement
+
+Copy [starforge_mastery.js](kubejs/examples/starforge_mastery.js) into `kubejs/server_scripts/`. Set `requireOverenchantingAccess = true` and choose a positive `extraLevels`. The example grants extra levels to a player with both the `pack.master` tag and the `minecraft:story/obtain_armor` advancement.
+
+Other rules or listeners can still grant this gate. Remove any other grants if both checks must be required. Grants respect [claim protection and level ceilings](COMPATIBILITY.md#open-parties-and-claims).
 
 ### Custom progression
 

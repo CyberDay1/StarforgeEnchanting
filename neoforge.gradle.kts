@@ -26,6 +26,23 @@ base.archivesName.set("$modId-neoforge")
 
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
 
+// These APIs are used only when their mods are installed. Never bundle them in a release.
+repositories {
+    exclusiveContent {
+        forRepository { maven("https://api.modrinth.com/maven") }
+        filter { includeGroup("maven.modrinth") }
+    }
+}
+
+val claimsVersion = property("opac_version") as String
+val apothicVersion = findProperty("apothic_enchanting_version") as String?
+dependencies {
+    compileOnly("maven.modrinth:open-parties-and-claims:neoforge-$mcVersion-$claimsVersion") { isTransitive = false }
+    if (apothicVersion != null) {
+        compileOnly("maven.modrinth:apothic-enchanting:$mcVersion-$apothicVersion") { isTransitive = false }
+    }
+}
+
 // Only include the optional plugin on Minecraft versions with a matching KubeJS API.
 val kubejsVersion = findProperty("kubejs_version") as String?
 if (kubejsVersion != null) {
@@ -57,6 +74,9 @@ sourceSets.main { resources.srcDirs(rootProject.file("src/data/recipe/$recipeEra
 // Dev-only test mod (starforge_enchanting_test): GameTests + test datapack. Not in the release jar.
 val gametest: SourceSet = sourceSets.create("gametest") {
     java.exclude(if (gameTestEra == "registry") "**/legacy/**" else "**/registry/**")
+    if (mcVersion == "26.1.2" && providers.environmentVariable("STARFORGE_TESTS").orNull == "apothic_levels") {
+        resources.srcDir(rootProject.file("src/gametest/fixtures/apothic/26.1.2"))
+    }
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
@@ -83,6 +103,7 @@ neoForge {
 }
 
 neoForge.addModdingDependenciesTo(gametest)
+configurations[gametest.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
 
 tasks.named("createMinecraftArtifacts") { dependsOn("stonecutterGenerate") }
 

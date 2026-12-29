@@ -32,6 +32,7 @@ import com.cyberday1.starforge.common.UnlockRules;
 import com.cyberday1.starforge.neoforge.ServerConfig;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
+import com.electronwill.nightconfig.toml.TomlWriter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -40,6 +41,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
@@ -423,6 +425,7 @@ final class AccessTests {
             "access.unlockRules = ['enchanting any tag:x', 'enchanting all tag:y']",
             "access.requireEnchantingAccess = 'yes'",
             "access.requireOverenchantingAccess = 1",
+            "overenchanting.useApothicEnchantingLimits = 'true'",
             "overenchanting.moddedExtraLevels = -2",
             "overenchanting.moddedExtraLevels = 255",
             "overenchanting.moddedExtraLevels = 0.5",
@@ -509,6 +512,7 @@ final class AccessTests {
             reload.accept("pricing.xpPerLevel = 161");
             rejected(h, p, pending, "reloaded price");
             eq(h, m.rejection(), TableMenu.Rejection.SETTINGS_CHANGED, "price change notice");
+            misplacedSettings(h, p, reload, pending);
             for (String bad : invalidSettings()) {
                 reload.accept(bad);
                 h.assertTrue(ServerConfig.access() == null, "accepted malformed config " + bad);
@@ -532,6 +536,42 @@ final class AccessTests {
             ask(h, p, Enchantments.UNBREAKING, 0, 1);
             eq(h, level(h, m.item(), Enchantments.UNBREAKING), 1, "purchase after config repair");
         });
+    }
+
+    private static void misplacedSettings(GameTestHelper h, ServerPlayer p, Consumer<String> reload, BuyPayload pending) {
+        var file = ModConfigs.getFileMap().get(ServerConfig.FILE);
+        var active = file.getLoadedConfig().config();
+        for (String bad : List.of(
+                "pricing.xpPerLevel = 321\n[access.permissions]\nrequireEnchantingAccess = true",
+                "[Access]\nrequireEnchantingAccess = true",
+                "[access]\nRequireEnchantingAccess = true",
+                "[access]\nrequireEnchantingAcess = true",
+                "[pricing]\nrequireOverenchantingAccess = true",
+                "[overenchanting]\nlockedEnchantments = ['minecraft:unbreaking']",
+                "unlockRules = ['enchanting any tag:pack.magic']",
+                "[[wrapper.permissions]]\nrequireEnchantingAccess = true",
+                "'access.requireEnchantingAccess' = true",
+                "[Pricing]\nxpPerLevel = 321",
+                "[overenchanting]\nExtraLevels = 2",
+                "[pricing]\nenchantmentLimits = ['minecraft:fortune=3']")) {
+            var original = new TomlParser().parse(bad);
+            h.assertTrue(file.getSpec().isCorrect(original), "FML would rewrite " + bad);
+            // Run correction and acceptance twice, using the surviving tree for the second load.
+            for (int load = 1; load <= 2; load++) {
+                reload.accept(load == 1 ? bad : new TomlWriter().writeToString(active));
+                eq(h, active, original, "config changed on load " + load);
+                h.assertTrue(ServerConfig.access() == null && !TableAccess.resolve(p).enchanting(),
+                    "misplaced setting accepted on load " + load + " of " + bad);
+                rejected(h, p, pending, bad);
+            }
+        }
+        reload.accept("pricing.xpPerLevel = 321\n[access]\nrequireEnchantingAccess = true");
+        eq(h, ServerConfig.pricing(), new Pricing(321, 1, 0, 2), "repaired price");
+        h.assertTrue(ServerConfig.access() != null && !TableAccess.resolve(p).enchanting(), "repaired gate ignored");
+        reload.accept("[pricing]\nxpPerLevel = 321\nobsolete = true");
+        eq(h, ServerConfig.pricing(), new Pricing(321, 1, 0, 2), "partial config lost its price");
+        eq(h, TableAccess.resolve(p), TableAccess.OPEN, "omitted access defaults");
+        h.assertTrue(!active.contains("pricing.obsolete"), "unrelated obsolete setting escaped correction");
     }
 
     // Each test uses a fresh UUID, with no script or Java grant listener.
@@ -611,6 +651,33 @@ final class AccessTests {
         });
     }
 
+    static void unlockConversion(GameTestHelper h) {
+        withPlayer(h, p -> {
+            unlockTable(h, p);
+            playerTag(h, p, "pack.enchanting", true);
+            playerTag(h, p, "pack.efficiency", true);
+            advancement(h, p, "minecraft:story/cure_zombie_villager", true);
+            advancement(h, p, "minecraft:story/obtain_armor", true);
+            TableMenu m = reopen(h, p);
+            // Buying Unbreaking converts the book and activates a second, gated enchantment.
+            ItemStack stored = tool(h, Items.ENCHANTED_BOOK, Enchantments.EFFICIENCY, 6);
+            ItemStack book = new ItemStack(Items.BOOK);
+            book.set(DataComponents.STORED_ENCHANTMENTS, stored.get(DataComponents.STORED_ENCHANTMENTS));
+            m.getSlot(INPUT).set(book);
+            BuyPayload pending = request(h, p, Enchantments.UNBREAKING, 0, 1);
+            playerTag(h, p, "pack.efficiency", false);
+            rejected(h, p, pending, "revoked secondary enchantment");
+            playerTag(h, p, "pack.efficiency", true);
+            advancement(h, p, "minecraft:story/obtain_armor", false);
+            rejected(h, p, pending, "revoked secondary extra level");
+            advancement(h, p, "minecraft:story/obtain_armor", true);
+            TableMenu.request(p, pending);
+            eq(h, level(h, m.item(), Enchantments.EFFICIENCY), 6, "restored secondary enchantment");
+            eq(h, level(h, m.item(), Enchantments.UNBREAKING), 1, "purchased enchantment");
+            eq(h, Experience.points(p) + "/" + m.diamonds().getCount(), "463/15", "book conversion cost");
+        });
+    }
+
     static void unlockNeoEnchants(GameTestHelper h) {
         var key = veinMineKey(h);
         withPlayer(h, p -> {
@@ -631,6 +698,28 @@ final class AccessTests {
             ask(h, p, key, 0, 7);
             eq(h, level(h, m.item(), key), 7, "Vein Mine purchase");
             eq(h, Experience.points(p) + "/" + m.diamonds().getCount() + "/" + Rules.diamonds(p), "203/0/15", "mixed split charge");
+        });
+    }
+
+    /** The mastery example combines an advancement and a tag using the same helpers as Java. */
+    static void kubejsMastery(GameTestHelper h) {
+        withPlayer(h, p -> {
+            String id = "minecraft:story/obtain_armor";
+            var check = new StarforgeAccessEvent(p, StarforgeAccessEvent.Gate.OVERENCHANTING, null);
+            h.assertTrue(!check.hasAdvancement(null) && !check.hasAdvancement("bad id")
+                && !check.hasAdvancement("starforge_enchanting:missing"),
+                "invalid advancement granted access");
+            playerTag(h, p, "pack.enchanting", true);
+            playerTag(h, p, "pack.master", true);
+            h.assertTrue(check.hasTag("pack.master") && !check.hasAdvancement(id), "expected only the tag");
+            h.assertTrue(!TableAccess.resolve(p).overenchanting(), "mastery tag alone granted access");
+            advancement(h, p, id, true);
+            h.assertTrue(check.hasAdvancement(id) && TableAccess.resolve(p).overenchanting(), "missing mastery grant");
+            playerTag(h, p, "pack.master", false);
+            h.assertTrue(!TableAccess.resolve(p).overenchanting(), "revoked mastery tag still worked");
+            playerTag(h, p, "pack.master", true);
+            advancement(h, p, id, false);
+            h.assertTrue(!check.hasAdvancement(id) && !TableAccess.resolve(p).overenchanting(), "revoked advancement still worked");
         });
     }
 

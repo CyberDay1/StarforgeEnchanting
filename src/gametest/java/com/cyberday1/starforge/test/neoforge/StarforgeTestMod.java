@@ -36,6 +36,17 @@ public final class StarforgeTestMod {
             return false;
         }
     });
+    public static final DeferredItem<Item> FRESH = ITEMS.registerItem("fresh", props -> new Item(props) {
+        @Override
+        public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
+            return enchantment.is(Enchantments.EFFICIENCY);
+        }
+
+        @Override
+        public ItemStack applyEnchantments(ItemStack stack, List<EnchantmentInstance> enchantments) {
+            return super.applyEnchantments(new ItemStack(Items.DIAMOND_PICKAXE), enchantments);
+        }
+    });
     public static final DeferredItem<Item> HOOK = ITEMS.registerItem("hook", props -> new Item(props) {
         @Override
         public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {

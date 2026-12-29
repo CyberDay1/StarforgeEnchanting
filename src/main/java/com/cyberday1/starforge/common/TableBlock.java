@@ -1,6 +1,7 @@
 package com.cyberday1.starforge.common;
 
 import com.cyberday1.starforge.adapter.Mc;
+import com.cyberday1.starforge.compat.ClaimAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -109,7 +110,8 @@ public final class TableBlock extends BaseEntityBlock {
 
             @Override
             public @Nullable TableMenu createMenu(int id, Inventory inventory, Player who) {
-                return who instanceof ServerPlayer p ? new TableMenu(id, inventory, p, table) : null;
+                return who instanceof ServerPlayer p && p.level() == level && ClaimAccess.mayUse(p, pos)
+                    ? new TableMenu(id, inventory, p, table) : null;
             }
 
             @Override

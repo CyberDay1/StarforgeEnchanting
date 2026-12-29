@@ -4,13 +4,10 @@ import com.cyberday1.starforge.Starforge;
 import com.cyberday1.starforge.client.TableRenderer;
 import com.cyberday1.starforge.client.TableScreen;
 import com.cyberday1.starforge.common.StarSetting;
-import com.cyberday1.starforge.common.TableSelection;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.TagsUpdatedEvent;
 //? if >=26.4 {
 /*import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 *///?} else {
@@ -23,7 +20,6 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 public final class StarforgeNeoForgeClient {
     public StarforgeNeoForgeClient(IEventBus modBus) {
         StarSetting.load(FMLPaths.CONFIGDIR.get());
-        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> TableSelection.tagsUpdated());
         // Screens and renderers are client registries at 26.4.
         //? if >=26.4 {
         /*var screens = DependentDeferredRegister.createMenuScreens(Starforge.MOD_ID);

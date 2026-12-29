@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -32,8 +33,14 @@ public final class Rules {
     private static Stream<Holder<Enchantment>> tagged(Level level) {
         return level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(OFFERED)
             .stream().flatMap(tag -> tag.stream())
+            // A failed 1.21.1 tag reload can leave old entries in the named set after unbinding them.
+            .filter(ench -> ench.is(OFFERED))
             // A datapack can supply a longer id than the purchase packet can carry.
             .filter(ench -> id(ench).length() <= TableAccess.MAX_ID_LENGTH);
+    }
+
+    static boolean hasOffers(Level level) {
+        return tagged(level).findAny().isPresent();
     }
 
     static boolean acceptsInput(Level level, ItemStack stack) {
@@ -123,7 +130,7 @@ public final class Rules {
         return n;
     }
 
-    static void takeDiamonds(Player player, int amount) {
+    static void takeDiamonds(ServerPlayer player, int amount) {
         Inventory inventory = player.getInventory();
         for (int slot : PAYMENT_SLOTS) {
             if (amount <= 0) {
@@ -135,6 +142,10 @@ public final class Rules {
             }
             int n = Math.min(amount, s.getCount());
             inventory.removeItem(slot, n);
+            // A quick close can discard the table's slot packet. TableMenu already tracks the offhand.
+            if (slot != Inventory.SLOT_OFFHAND) {
+                Mc.syncInventorySlot(player, slot);
+            }
             amount -= n;
         }
     }

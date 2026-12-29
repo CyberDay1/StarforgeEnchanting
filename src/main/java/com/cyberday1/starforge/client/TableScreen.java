@@ -4,6 +4,7 @@ import static com.cyberday1.starforge.client.TableLayout.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.cyberday1.starforge.common.BuyPayload;
+import com.cyberday1.starforge.common.PaymentPreview;
 import com.cyberday1.starforge.common.Pricing;
 import com.cyberday1.starforge.common.Rules;
 import com.cyberday1.starforge.common.TableAccess;
@@ -11,6 +12,9 @@ import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.TableSelection;
 import java.util.List;
 import net.minecraft.client.gui.components.EditBox;
+//? if >=26.4 {
+/*import net.minecraft.client.gui.components.events.GuiEventListener;
+*///?}
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -40,7 +44,8 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableSelection selection = new TableSelection();
     private final TableLayout layout;
     private EditBox search;
-    private BuyPayload.Payment displayedPayment;
+    private @Nullable PaymentPreview preview;
+    private @Nullable BuyPayload.Payment displayedPayment;
     /** Only show a refusal that arrived after the current selection was submitted. */
     private @Nullable Integer rejectionAtClick;
     private int narratedStamp;
@@ -80,6 +85,17 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         search.setResponder(this::filter);
     }
 
+    //? if >=26.4 {
+    /*@Override
+    public void setFocused(@Nullable GuiEventListener focused) {
+        super.setFocused(focused);
+        // Vanilla arrow navigation can highlight an EditBox without enabling typing.
+        if (focused != null && focused == search) {
+            search.setCanChangeValue(true);
+        }
+    }
+    *///?}
+
     private void filter(String query) {
         // Older edit boxes also notify on cursor movement.
         if (query.equals(selection.query())) {
@@ -91,6 +107,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         top = 0;
         dragging = false;
         if (selection.picked() == null) {
+            preview = null;
             level = 0;
         } else {
             top = Math.max(0, selection.offers().indexOf(selection.picked()) - ROWS + 1);
@@ -101,9 +118,10 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     private void refresh() {
         ItemStack before = selection.shown();
         ItemStack now = menu.item();
-        if (!selection.refresh(player.level(), now, menu.inputRevision())) {
+        if (!selection.refresh(player.level(), now, menu.inputRevision(), menu.offersAvailable())) {
             return;
         }
+        preview = null;
         displayedPayment = null;
         rejectionAtClick = null;
         level = 0;
@@ -149,14 +167,18 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
             ? menu.rejection() : TableMenu.Rejection.NONE;
     }
 
+    private boolean reviewing() {
+        return preview != null && preview.needsReview();
+    }
+
     // ---------------------------------------------------------------- narration
 
     @Override
     protected void updateNarrationState(NarrationElementOutput output) {
         super.updateNarrationState(output);
-        if (getFocused() == null || search.isFocused()) {
+        if (getFocused() == null || search.isFocused() || reviewing()) {
             output.add(NarratedElementType.HINT, narration());
-            if (!selection.shown().isEmpty()) {
+            if (selection.totalOffers() > 0 && !reviewing()) {
                 output.add(NarratedElementType.USAGE, message("keyboard"));
             }
         }
@@ -170,17 +192,24 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (selection.shown().isEmpty()) {
             return message("empty");
         }
+        if (selection.totalOffers() == 0) {
+            return message("no_offers_hint");
+        }
         TableMenu.Rejection reason = notice();
         if (reason != TableMenu.Rejection.NONE) {
             return message(reason.key).append(". ").append(message("nothing_spent")).append(" ").append(message(reason.key + "_hint"));
         }
         Holder<Enchantment> picked = selection.picked();
         int count = selection.offers().size();
-        if (picked == null || editing()) {
+        if (picked == null || editing() && !reviewing()) {
             Component matches = count == 0 ? message("no_matches") : message("matches", count, selection.totalOffers());
             return selection.shown().getHoverName().copy().append(". ").append(matches);
         }
-        MutableComponent text = message("narration_choice", Rules.name(picked), selection.offers().indexOf(picked) + 1, count);
+        Component name = Rules.name(picked);
+        if (!selection.sourceLabel(picked).isEmpty()) {
+            name = name.copy().append(", ").append(Rules.id(picked));
+        }
+        MutableComponent text = message("narration_choice", name, selection.offers().indexOf(picked) + 1, count);
         Component blocked = menu.ruledOut(selection.shown(), picked);
         if (blocked != null) {
             return text.append(" ").append(blocked);
@@ -188,14 +217,18 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         text.append(" ").append(message("narration_target", currentLevel(), level));
         Rules.Quote price = quote(level);
         int shared = menu.fromTable(price);
+        if (reviewing()) {
+            text.append(" ").append(message("payment_changed")).append(".");
+        }
         text.append(" ").append(price.free() ? message("free")
-            : message("narration_payment", price.points(), price.diamonds(), shared, price.diamonds() - shared));
+            : message("narration_payment", price.points(), formatDiamonds(price.diamonds()),
+                formatDiamonds(shared), formatDiamonds(price.diamonds() - shared)));
         Component warning = layout.warning(level);
         if (warning != null) {
             text.append(" ").append(warning);
         }
         if (price.affordable()) {
-            text.append(" ").append(message("narration_ready"));
+            text.append(" ").append(message(reviewing() ? "narration_review" : "narration_ready"));
         } else {
             for (Component line : price.shortage()) {
                 text.append(" ").append(line);
@@ -238,17 +271,23 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         Component ruledOut = menu.ruledOut(shown, picked);
         layout.drawEnchantmentName(g, x, oy, level, ruledOut == null);
+        boolean enabled = false;
         if (ruledOut != null) {
             g.wrapped(ruledOut, x, oy + LEVEL_Y + 2, SIDE_W, BUY_Y - LEVEL_Y - 2, RED);
         } else {
             drawLevels(g, ox, oy, mx, my);
             Rules.Quote price = quote(level);
-            layout.drawPrice(g, x, oy, price, player.experienceLevel, level);
-            if (level > currentLevel() && price.affordable()) {
-                displayedPayment = new BuyPayload.Payment(menu.fromTable(price), price.free());
+            int shared = menu.fromTable(price);
+            if (preview.show(price, shared)) {
+                triggerImmediateNarration(false);
+            }
+            layout.drawPrice(g, x, oy, price, shared, player.experienceLevel, level, reviewing());
+            enabled = level > currentLevel() && price.affordable();
+            if (enabled && !reviewing()) {
+                displayedPayment = new BuyPayload.Payment(shared, price.free());
             }
         }
-        layout.drawBuy(g, x, oy + BUY_Y, in(mx, my, SIDE_X, BUY_Y, SIDE_W, BUY_H), displayedPayment != null);
+        layout.drawBuy(g, x, oy + BUY_Y, in(mx, my, SIDE_X, BUY_Y, SIDE_W, BUY_H), enabled, reviewing());
     }
 
     private void drawLevels(Gfx g, int ox, int oy, int mx, int my) {
@@ -338,30 +377,43 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     private boolean pickRow(int row) {
         clearFocus();
-        displayedPayment = null;
         rejectionAtClick = null;
         selection.pick(selection.offers().get(row));
-        level = suggested();
         top = Math.clamp(top, Math.max(0, row - ROWS + 1), row);
-        return clicked();
+        return chooseLevel(suggested());
     }
 
     private boolean chooseLevel(int target) {
         displayedPayment = null;
         level = target;
+        preview = null;
+        if (level > currentLevel()) {
+            Rules.Quote price = quote(level);
+            preview = new PaymentPreview(price, menu.fromTable(price));
+        }
         return clicked();
     }
 
     private boolean purchase() {
         Holder<Enchantment> picked = selection.picked();
-        if (picked == null || displayedPayment == null) {
+        if (picked == null || preview == null || editing()) {
             return false;
+        }
+        Rules.Quote price = quote(level);
+        PaymentPreview.Action action = preview.confirm(price, menu.fromTable(price));
+        if (action == PaymentPreview.Action.REVIEW) {
+            triggerImmediateNarration(false);
+            return clicked();
+        }
+        if (action == PaymentPreview.Action.WAIT || displayedPayment == null) {
+            return true;
         }
         // Slot updates may arrive between drawing and confirming. Send exactly the split the player saw.
         rejectionAtClick = menu.rejectionStamp();
         narratedStamp = 0;
         minecraft.getConnection().send(new BuyPayload(menu.containerId, Rules.id(picked), currentLevel(), level,
             menu.inputRevision(), displayedPayment));
+        preview = null;
         displayedPayment = null;
         selection.pick(null);
         return clicked();
@@ -445,11 +497,7 @@ public final class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     private boolean editing() {
-        //? if >=26.4 {
-        /*return search.capturesInput();
-        *///?} else {
-        return search.canConsumeInput();
-        //?}
+        return search.isFocused();
     }
 
     private boolean moveSelection(int direction) {

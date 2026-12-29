@@ -1,6 +1,7 @@
 package com.cyberday1.starforge.test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -31,16 +32,24 @@ public final class StarforgeTests {
             throw new IllegalStateException("STARFORGE_WITH_NVM requires NeoVeinminer");
         }
         boolean veinMine = mods.isLoaded(VEIN_NAMESPACE);
-        if ("1".equals(System.getenv("STARFORGE_TEST_UNLOCKS"))) {
+        if (PREFIX.equals("claim_access") && mods.isLoaded("openpartiesandclaims")) {
+            reg("claim_access", ClaimTests::claimAccess);
+        } else if (PREFIX.equals("apothic_levels") && mods.isLoaded("apothic_enchanting")) {
+            reg("apothic_levels", ApothicTests::apothicLevels);
+        } else if ("1".equals(System.getenv("STARFORGE_TEST_UNLOCKS"))) {
             reg("unlocks_validation", AccessTests::unlockValidation);
             reg("unlocks_general", AccessTests::unlockGeneral);
             reg("unlocks_efficiency", AccessTests::unlockEfficiency);
+            reg("unlocks_conversion", AccessTests::unlockConversion);
             if (veinMine) {
                 reg("unlocks_" + VEIN_NAMESPACE, AccessTests::unlockNeoEnchants);
             }
         } else if ("1".equals(System.getenv("STARFORGE_TEST_KUBEJS"))) {
             if (!ModList.get().isLoaded("kubejs")) {
                 throw new IllegalStateException("STARFORGE_TEST_KUBEJS requires KubeJS");
+            }
+            if (PREFIX.equals("kubejs_mastery")) {
+                reg("kubejs_mastery", AccessTests::kubejsMastery);
             }
             reg("kubejs_efficiency", AccessTests::kubejsEfficiency);
             if (veinMine) {
@@ -54,15 +63,16 @@ public final class StarforgeTests {
                 reg("policy_" + VEIN_NAMESPACE, AccessTests::policyNeoEnchants);
             }
         } else {
-            registerDefaults(veinMine);
+            registerDefaults(List.of("neoveinminer", "neoenchants").stream().filter(mods::isLoaded).toList());
         }
         if (ALL.isEmpty()) {
             throw new IllegalArgumentException("No Starforge GameTests match STARFORGE_TESTS=" + PREFIX);
         }
     }
 
-    private static void registerDefaults(boolean veinMine) {
+    private static void registerDefaults(List<String> companions) {
         reg("registration", TableBlockTests::registration);
+        reg("creative_tabs", TableBlockTests::creativeTabs);
         reg("recipe", TableBlockTests::recipe);
         reg("shape", TableBlockTests::shape);
         reg("open", MenuLifecycleTests::open);
@@ -70,14 +80,17 @@ public final class StarforgeTests {
         reg("large_unlocks", AccessTests::largeUnlocks);
         reg("selection", EnchantmentTests::selection);
         reg("search", EnchantmentTests::search);
-        if (veinMine) {
-            reg("search_" + VEIN_NAMESPACE, EnchantmentTests::searchNeoEnchants);
+        if (!companions.isEmpty()) {
+            reg("search_" + VEIN_NAMESPACE, h -> EnchantmentTests.searchNeoEnchants(h, companions));
         }
         reg("offered", EnchantmentTests::offered);
         reg("item_support", EnchantmentTests::itemSupport);
         reg("item_hooks", EnchantmentTests::itemHooks);
-        if (veinMine) {
-            reg(VEIN_NAMESPACE + "_offered", EnchantmentTests::neoEnchantsOffered);
+        reg("transformed_output", EnchantmentTests::transformedOutput);
+        for (String namespace : companions) {
+            reg(namespace + "_offered", h -> EnchantmentTests.neoEnchantsOffered(h, namespace));
+        }
+        if (!companions.isEmpty()) {
             reg("overenchanting_modded", AccessTests::moddedLimits);
         }
         reg("conflicts", EnchantmentTests::conflicts);
@@ -96,6 +109,9 @@ public final class StarforgeTests {
         reg("diamond_sharing", DiamondTests::diamondSharing);
         reg("payment_change", DiamondTests::paymentChange);
         reg("payment_feedback", PurchaseTests::paymentFeedback);
+        reg("payment_preview", PaymentPreviewTests::paymentPreview);
+        reg("payment_quick_close", PurchaseTests::paymentQuickClose);
+        reg("forced_close_sync", PurchaseTests::forcedCloseSync);
         reg("diamond_drops", DiamondTests::diamondDrops);
         reg("books", PurchaseTests::books);
         reg("input_clicks", PurchaseTests::inputClicks);
@@ -106,6 +122,7 @@ public final class StarforgeTests {
         reg("shutdown", MenuLifecycleTests::shutdown);
         reg("autosave", MenuLifecycleTests::autosave);
         reg("autosave_overflow", MenuLifecycleTests::autosaveOverflow);
+        reg("overflow_pickup", MenuLifecycleTests::overflowPickup);
         reg("disconnect", MenuLifecycleTests::disconnect);
         reg("death", MenuLifecycleTests::death);
         reg("death_keep_inventory", MenuLifecycleTests::deathKeepInventory);

@@ -18,7 +18,7 @@ Choose an enchantment and its level, see the full price, then pay with XP and di
 | Change the price or allow higher levels | [Prices and levels](docs/modpack-configuration.md#prices-and-levels) |
 | Unlock purchases with quests or advancements | [Player tags and advancement rules](docs/UNLOCKS.md) |
 | Add Mending or limit the list to specific enchantments | [Offered enchantments](docs/ENCHANTMENTS.md) |
-| Integrate another mod | [KubeJS](docs/KUBEJS.md) · [Java API](docs/JAVA_API.md) |
+| Integrate another mod | [Claims and Apotheosis](docs/COMPATIBILITY.md#open-parties-and-claims) · [KubeJS](docs/KUBEJS.md) · [Java API](docs/JAVA_API.md) |
 | Figure out why a purchase failed | [Testing and troubleshooting](docs/guides/testing.md) |
 
 ## Crafting
@@ -36,6 +36,7 @@ Place the table and right-click it. You can leave the diamond slot empty and pay
 - Each added level costs **160 XP points and one diamond**. Bookshelves have no effect on the price or selection.
 - Starforge follows the loaded enchantment limits. Extra levels and access restrictions start off.
 - The default list follows `#minecraft:in_enchanting_table`. Other mods can contribute enchantments through tags, including [Vein Mine from NeoEnchants](docs/assets/images/vein-mine.png).
+- Open Parties and Claims protects access to the whole table. Packs can opt into Apothic Enchanting ceilings on 1.21.1 and 26.1.2.
 - Every build supports config rules and the Java event. KubeJS integration is available on 1.21.1 and 26.1.2.
 
 See the [configuration cookbook](docs/COOKBOOK.md) for examples and [Development](DEVELOPMENT.md) for builds and GameTests.

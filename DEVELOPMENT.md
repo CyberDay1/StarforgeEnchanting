@@ -51,24 +51,41 @@ For NeoEnchants coverage, install the matching NeoEnchants jar in the project's 
 
 For a separate NeoVeinminer 1.0.0 run, install the matching NeoVeinminer jar in an otherwise empty test mods folder and set `STARFORGE_WITH_NVM=1`. Use `STARFORGE_TESTS=overenchanting_` to focus on the vanilla limits, modded fallback, exact ID overrides, price checks and server rejection of purchases beyond the cap.
 
+To test both mods together, install both matching jars, set both `STARFORGE_WITH_NVM=1` and `STARFORGE_WITH_NEOENCHANTS=1`, and leave `STARFORGE_TESTS` unset. The suite checks that namespace searches distinguish identically named enchantments and buys every offered enchantment from each mod.
+
 The `autosave` tests serialize a player with Starforge open and load the save into a fresh test login. They check the upgraded item, cursor, shared payment, XP, a second login, a normal close and overflow with a full inventory. The `offhand_payment` test also places a diamond in an armor slot to verify that both the quote and the payment skip it.
 
 The `vanishing` test compares cursed items in the input and on the cursor with a cursed inventory item after death and respawn. It checks both values of `keepInventory` and verifies that the table retains its shared diamonds. The `close` and `disconnect` tests verify that cursed items return normally while the player is alive.
 
 ### Client purchase checks
 
-Use matching client and server builds. Starforge 1.0.2 uses protocol 6 to send the modded fallback and enchantment limits when opening a menu. For automated screen input, use `InputConstants.MOUSE_BUTTON_LEFT` and `InputConstants.MOUSE_BUTTON_RIGHT` from the target client. The numeric values changed in 26.3.
+Use matching client and server builds. Starforge 1.0.3 uses protocol 7. The server sends any stricter Apothic limits with the open-menu data and synchronizes offer availability through a menu data slot. For automated screen input, use `InputConstants.MOUSE_BUTTON_LEFT` and `InputConstants.MOUSE_BUTTON_RIGHT` from the target client. The numeric values changed in 26.3.
 
 1. Insert a book, drag the scrollbar and search for `@neoenchants`. Check that clicking in the query preserves it and right-clicking clears it.
 2. With default prices, select Vein Mine V. Confirm the preview shows 800 XP and five diamonds.
 3. Withdraw shared diamonds between drawing the price and handling the click. Verify the server rejects the old split without charging, even when the player can cover the difference. Only the buyer's price panel should show **Your cost changed** and **Nothing was spent.** Check that chat stays clear.
-4. Select the enchantment again and confirm the new price replaces the message. Double-click Enchant and verify one enchanted book and one charge.
+4. Repeat the withdrawal and let the menu redraw before pressing anything. Verify **Review cost** shows the new split. The first press must spend nothing. **Enchant** should reappear before a second press can buy. Repeat with a deposit to verify a cheaper split needs no extra confirmation.
 5. Repeat with Ctrl+F, Down and the level keys. Check that narration includes the selected level and payment split. Ctrl+Enter should only buy a displayed, affordable upgrade outside the search field.
 6. With extra levels enabled, select Vein Mine VII on a book. Check that the anvil warning and the shared payment split both fit. Hover the result to verify its full ID.
 7. With three extra levels enabled, verify Lure stops at V and Silk Touch at I. Set `enchantmentLimits = ["minecraft:lure=6"]` and reopen the table after reloading. With enough funds, switch from Lure V to VI. Verify **Fish may never bite** appears at VI and that the tooltip recommends V or lower.
 8. Try a translated lock or conflict message longer than five lines. Check that the preview stops above **Enchant**, the tooltip includes the last words and the narrator reads the entire message.
 9. Use a resource pack that makes `starforge_enchanting.empty_list` wrap to six lines. With no item inserted, check that the hint stays above the inventory and hovering shows the full text.
 10. Offer two enchantments whose 256-character IDs differ only in their final character. Enter the shared prefix, then the last character. Check that the list narrows from both enchantments to the correct one. An ID longer than 256 characters should never appear.
+11. Put 10 diamonds in the hotbar, with none in the shared slot. Buy Efficiency I and close the screen in the same tick. Both the server and hotbar should show nine diamonds.
+12. On 26.4.1, select an offer and press Tab twice, then Down. Verify E types into search and Ctrl+Enter cannot buy the old selection while search is focused.
+13. With a book in the menu, reload a replacement `starforge_enchanting:offered` tag containing a missing required ID. Verify the menu shows **No offers** and a stale purchase leaves the book, diamonds and XP intact. Repair the tag with just Efficiency and reload. Only Efficiency should appear.
+
+### Optional integration tests
+
+Use disposable worlds for each profile. The integration jars belong in `run-gametest/mods/` for that version. Keep the Java and KubeJS unlock fixtures separate from claim and ceiling tests.
+
+| Test | Setup | Expected outcome |
+|---|---|---|
+| `STARFORGE_TESTS=claim_access` | Install Open Parties and Claims with default settings. The test temporarily claims and releases its chunk. | The owner can buy. Transferring the claim denies the pending purchase and withdrawal, returns private items and closes the menu. Restoring access allows another purchase. |
+| `STARFORGE_TESTS=apothic_levels` | Install Apothic Enchanting and dependencies on 1.21.1 or 26.1.2. Copy the [ceiling fixture](src/gametest/fixtures/apothic/starforge_enchanting-server.toml) into `config/`. Gradle includes the [test data map](src/gametest/fixtures/apothic/26.1.2/data/apothic_enchanting/data_maps/enchantment/enchantment_info.json) only for this profile on 26.1.2. | Both sides choose the lower limit. Silk Touch II and over-limit upgrades are refused. On 26.1.2, Efficiency stops at VI despite an advertised IX and Fortune is disabled. Extra levels above the normal maximum still cost double. |
+| `STARFORGE_TESTS=kubejs_mastery` | Use `STARFORGE_TEST_KUBEJS=1` and the normal script profile below with the [mastery script](docs/kubejs/examples/starforge_mastery.js) alongside the tag listener. | The extra-level grant requires both conditions and disappears if either is revoked. |
+
+Open Parties and Claims 0.34.2 on 26.4.1 needs NeoForge 26.4.1.7-beta or later. Test it on that loader in a separate workspace. On 1.21.1 the standalone GameTest server has no profile cache, which Open Parties and Claims 0.34.1 reads during startup. Use an integrated server to test the owner, claim transfer, automatic close and restoration there.
 
 ### Advancement and player tag unlocks
 
@@ -91,11 +108,24 @@ try {
 }
 ```
 
-The three Starforge cases cover rule validation, either condition unlocking the table, and both conditions unlocking Efficiency. They also revoke progress while the menu is open and check the exact XP and diamond charges. NeoEnchants adds a fourth case for Vein Mine. Restore the previous config or remove the test copy before running the default suite again.
+The four Starforge cases cover rule validation, either condition unlocking the table, both conditions unlocking Efficiency and a book conversion that activates a second enchantment. They revoke progress while the menu is open and check the exact XP and diamond charges. NeoEnchants or NeoVeinminer adds a fifth case for Vein Mine. Restore the previous config or remove the test copy before running the default suite again.
 
-The validation case loads malformed TOML values and sections in memory. Expect 50 `Starforge purchases disabled` diagnostics during this test. The test restores the original configuration and checks that a repaired policy allows purchases again.
+The validation case loads malformed TOML values and sections in memory. Expect 75 `Starforge purchases disabled` diagnostics during this test. The test restores the original configuration and checks that a repaired policy allows purchases again.
 
-For the optional script integration on 1.21.1 and 26.1.2, see the [KubeJS guide](docs/KUBEJS.md).
+On 1.21.1 and 26.1.2 the script profile uses [KubeJS](docs/KUBEJS.md) and the [tag listener](docs/kubejs/server_scripts/starforge_access.js). Put the script in `kubejs/server_scripts/`, set `STARFORGE_TEST_KUBEJS=1` and use this test config. Choose the matching Vein Mine ID if you switch companion mods.
+
+```toml
+[pricing]
+xpPerLevel = 37
+diamondsPerLevel = 3
+[overenchanting]
+extraLevels = 2
+extraLevelMultiplier = 1.5
+[access]
+requireEnchantingAccess = true
+requireOverenchantingAccess = true
+lockedEnchantments = ["minecraft:efficiency", "neoenchants:vein_mine"]
+```
 
 ## Publishing
 

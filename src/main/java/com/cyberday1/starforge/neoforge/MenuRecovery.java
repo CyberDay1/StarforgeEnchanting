@@ -1,6 +1,7 @@
 package com.cyberday1.starforge.neoforge;
 
 import com.cyberday1.starforge.Starforge;
+import com.cyberday1.starforge.common.MenuOverflow;
 import com.cyberday1.starforge.common.TableMenu;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -56,6 +57,7 @@ public final class MenuRecovery {
 
     static void register(IEventBus modBus) {
         TYPES.register(modBus);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, MenuOverflow::onPickup);
         NeoForge.EVENT_BUS.addListener((PlayerContainerEvent.Open e) -> {
             if (e.getContainer() instanceof TableMenu && e.getEntity() instanceof ServerPlayer player) {
                 player.getData(TYPE);

@@ -6,6 +6,8 @@ import com.cyberday1.starforge.common.BuyPayload;
 import com.cyberday1.starforge.common.TableBlock;
 import com.cyberday1.starforge.common.TableBlockEntity;
 import com.cyberday1.starforge.common.TableMenu;
+import com.cyberday1.starforge.common.TableSelection;
+import java.util.Collection;
 import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +27,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -58,8 +61,9 @@ public final class StarforgeNeoForge {
         MENUS.register(modBus);
         MenuRecovery.register(modBus);
         modBus.addListener(StarforgeNeoForge::onTab);
+        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> TableSelection.tagsUpdated());
         // Not optional: a client without the mod is turned away.
-        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("6").playToServer(BuyPayload.TYPE, BuyPayload.CODEC, (payload, context) -> {
+        modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("7").playToServer(BuyPayload.TYPE, BuyPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer p) {
                 TableMenu.request(p, payload);
             }
@@ -77,12 +81,22 @@ public final class StarforgeNeoForge {
         if (e.getTabKey() != CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             return;
         }
-        ItemStack after = new ItemStack(Items.ENCHANTING_TABLE);
+        // Packs can remove the anchor or add our table in just one of these lists.
+        addTable(e, e.getParentEntries(), CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+        addTable(e, e.getSearchEntries(), CreativeModeTab.TabVisibility.SEARCH_TAB_ONLY);
+    }
+
+    private static void addTable(BuildCreativeModeTabContentsEvent event, Collection<ItemStack> entries,
+                                 CreativeModeTab.TabVisibility visibility) {
         ItemStack table = new ItemStack(ITEM.get());
-        if (e.getParentEntries().contains(after)) {
-            e.insertAfter(after, table, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        if (entries.contains(table)) {
+            return;
+        }
+        ItemStack after = new ItemStack(Items.ENCHANTING_TABLE);
+        if (entries.contains(after)) {
+            event.insertAfter(after, table, visibility);
         } else {
-            e.accept(table, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+            event.accept(table, visibility);
         }
     }
 }

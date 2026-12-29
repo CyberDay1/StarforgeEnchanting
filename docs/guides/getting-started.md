@@ -44,6 +44,8 @@ Place the Starforge Enchanting Table and right-click it. Leave one block of air 
 
 Search ignores case and treats spaces, underscores and hyphens alike. Hover over a result to see its full enchantment ID. Right-click the field or click **×** to clear it. **Enter** or **Esc** leaves the field and keeps the text. Scroll over the list or drag the scrollbar to see more results.
 
+If two results share a name, look for the short **@mod** label on each row. The narrator reads the full ID of the selected enchantment. To narrow the results to one mod, type its namespace first, as in `@neoenchants vein`.
+
 ## Keyboard controls
 
 With an item in the table, press **Ctrl+F** and type a name. Press **Down** to select the first visible match. The Minecraft narrator can read the selection, cost, warnings and reasons an upgrade is unavailable.
@@ -54,7 +56,7 @@ With an item in the table, press **Ctrl+F** and type a name. Press **Down** to s
 | Left / Right | Adjust the target by one level |
 | Page Up / Page Down | Raise or lower the target by ten levels |
 | Home / End | Jump to the first available level or the maximum |
-| Ctrl+Enter | Buy the displayed upgrade after leaving the search field |
+| Ctrl+Enter | Activate the displayed button after leaving the search field |
 
 ## Choose a level
 
@@ -62,13 +64,17 @@ Starforge suggests the highest affordable normal level. If you cannot afford the
 
 Extra levels are off by default. If your pack allows two extra levels, you might see Efficiency VII, Protection V and Silk Touch I at the same table. Each enchantment has its own [level limit](../modpack-configuration.md#extra-level-limits).
 
+If another player withdraws diamonds and your share increases, the button changes to **Review cost**. Check how much the table pays and how much comes from you. Press once to accept that split, then press **Enchant** to pay. A lower personal cost needs no extra confirmation.
+
+If your inventory fills up before the menu closes, private items that do not fit drop at your feet. Only you can pick up those returns. Free enough space before they despawn, even in Creative.
+
 A purchase changes the item in place. Select the enchantment again to upgrade it further. Incompatible enchantments stay visible. Hover over a long conflict or lock message to read the full text.
 
 For levels above the normal cap, **enchant your gear directly**. Vanilla anvils can reduce the level when transferring an enchantment from a book. Hover over a warning in the price panel for details.
 
 ## Shared diamonds
 
-**Anyone using this table can spend or withdraw the diamonds in its upper-right slot.** A lock on enchanting still leaves this slot accessible. Leave it empty if you want to keep your diamonds private.
+**Anyone using this table can spend or withdraw the diamonds in its upper-right slot.** A lock on enchanting still leaves this slot accessible. Leave it empty if you want to keep your diamonds private. On [claimed land](../COMPATIBILITY.md#open-parties-and-claims), the claim controls who can use the table.
 
 ![Hovering the diamond slot explains shared storage and payment order.](../assets/images/shared-diamonds.png)
 

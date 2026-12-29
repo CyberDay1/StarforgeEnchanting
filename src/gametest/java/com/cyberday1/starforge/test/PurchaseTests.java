@@ -6,6 +6,7 @@ import static com.cyberday1.starforge.test.GameTestSupport.ask;
 import static com.cyberday1.starforge.test.GameTestSupport.at;
 import static com.cyberday1.starforge.test.GameTestSupport.channel;
 import static com.cyberday1.starforge.test.GameTestSupport.click;
+import static com.cyberday1.starforge.test.GameTestSupport.deposit;
 import static com.cyberday1.starforge.test.GameTestSupport.eq;
 import static com.cyberday1.starforge.test.GameTestSupport.fund;
 import static com.cyberday1.starforge.test.GameTestSupport.insert;
@@ -28,10 +29,17 @@ import com.cyberday1.starforge.common.Rules;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.Tuning;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket;
+//? if >=26 {
+/*import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
+*///?} else {
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+//?}
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -235,6 +243,95 @@ final class PurchaseTests {
                 client.setData(data.dataId(), data.value());
             }
         }
+    }
+
+    /** Ignore table packets as a client that closed before the purchase reply would. */
+    private static List<String> inventoryUpdates(EmbeddedChannel channel) {
+        channel.runPendingTasks();
+        channel.flushOutbound();
+        List<String> updates = new ArrayList<>();
+        for (Object message : channel.outboundMessages()) {
+            //? if >=26 {
+            /*if (message instanceof ClientboundSetPlayerInventoryPacket slot) {
+                updates.add(slot.slot() + "=" + slot.contents().getCount());
+            }
+            *///?} else {
+            if (message instanceof ClientboundContainerSetSlotPacket slot
+                    && slot.getContainerId() == ClientboundContainerSetSlotPacket.PLAYER_INVENTORY) {
+                updates.add(slot.getSlot() + "=" + slot.getItem().getCount());
+            }
+            //?}
+        }
+        channel.outboundMessages().clear();
+        return updates;
+    }
+
+    /** An invalid menu can drop a click after the client has already predicted a withdrawal. */
+    static void forcedCloseSync(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            TableMenu m = menu(h, p);
+            deposit(h, p, 5);
+            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            p.getInventory().setItem(8, new ItemStack(Items.DIAMOND, 5));
+            m.broadcastChanges();
+            EmbeddedChannel channel = channel(p);
+            inventoryUpdates(channel);
+            p.setPos(p.getX() + 30, p.getY(), p.getZ());
+            h.assertTrue(!m.stillValid(p) && m.quickMoveStack(p, TableMenu.DIAMONDS).isEmpty(), "invalid withdrawal");
+            p.closeContainer();
+            channel.runPendingTasks();
+            channel.flushOutbound();
+            for (Object message : channel.outboundMessages()) {
+                if (message instanceof ClientboundContainerSetContentPacket packet) {
+                    //? if >=26 {
+                    /*if (packet.containerId() != 0) continue;
+                    var items = packet.items();
+                    *///?} else {
+                    if (packet.getContainerId() != 0) continue;
+                    var items = packet.getItems();
+                    //?}
+                    eq(h, items.stream().filter(s -> s.is(Items.DIAMOND)).mapToInt(ItemStack::getCount).sum(), 5, "corrected balance");
+                    h.assertTrue(items.stream().anyMatch(s -> s.is(Items.IRON_PICKAXE)), "return missing from inventory correction");
+                    eq(h, m.diamonds().getCount(), 5, "shared balance");
+                    return;
+                }
+            }
+            h.assertTrue(false, "forced close did not correct the player's inventory");
+        });
+    }
+
+    static void paymentQuickClose(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            fund(p, 800, 10);
+            p.getInventory().setItem(3, new ItemStack(Items.DIAMOND, 2));
+            p.getInventory().setItem(28, new ItemStack(Items.DIAMOND, 4));
+            p.inventoryMenu.broadcastChanges();
+            EmbeddedChannel channel = channel(p);
+            menu(h, p);
+            insert(h, p, new ItemStack(Items.IRON_PICKAXE));
+            inventoryUpdates(channel);
+            ask(h, p, Enchantments.EFFICIENCY, 0, 1);
+            p.doCloseContainer();
+            p.inventoryMenu.broadcastChanges();
+            eq(h, inventoryUpdates(channel), List.of("3=1"), "closed hotbar payment");
+            eq(h, p.getInventory().getItem(3).getCount(), 1, "server hotbar balance");
+            eq(h, level(h, p.getInventory().getItem(0), Enchantments.EFFICIENCY), 1, "first return");
+
+            menu(h, p);
+            click(p, slotOf(0), 0, "QUICK_MOVE");
+            inventoryUpdates(channel);
+            ask(h, p, Enchantments.EFFICIENCY, 1, 3);
+            p.doCloseContainer();
+            p.inventoryMenu.broadcastChanges();
+            eq(h, inventoryUpdates(channel), List.of("3=0", "20=9"), "empty hotbar and partial inventory payment");
+            h.assertTrue(p.getInventory().getItem(3).isEmpty(), "spent stack still present");
+            eq(h, p.getInventory().getItem(20).getCount(), 9, "server main balance");
+            eq(h, p.getInventory().getItem(28).getCount(), 4, "unspent stack");
+            eq(h, level(h, p.getInventory().getItem(0), Enchantments.EFFICIENCY), 3, "second return");
+            eq(h, Experience.points(p), 320L, "two charges");
+        });
     }
 
     static void paymentFeedback(GameTestHelper h) {

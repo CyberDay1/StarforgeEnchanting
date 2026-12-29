@@ -1,5 +1,7 @@
 package com.cyberday1.starforge.api;
 
+import com.cyberday1.starforge.adapter.Mc;
+import com.cyberday1.starforge.common.UnlockRules;
 import java.util.Objects;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.Event;
@@ -46,6 +48,16 @@ public final class StarforgeAccessEvent extends Event {
     /** The namespaced enchantment ID for {@link Gate#ENCHANTMENT}, otherwise null. */
     public @Nullable String enchantmentId() {
         return enchantmentId;
+    }
+
+    /** Read a player's current command tags on every supported Minecraft version. */
+    public boolean hasTag(String tag) {
+        return Mc.hasPlayerTag(player, tag);
+    }
+
+    /** Check a full advancement ID. Missing, malformed and incomplete advancements return false. */
+    public boolean hasAdvancement(@Nullable String id) {
+        return id != null && UnlockRules.validId(id) && Mc.hasAdvancement(player, id);
     }
 
     /** Any listener can grant this check. A later listener cannot revoke the grant. */

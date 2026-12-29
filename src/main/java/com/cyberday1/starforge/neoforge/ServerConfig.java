@@ -5,12 +5,14 @@ import com.cyberday1.starforge.common.TableAccess;
 import com.cyberday1.starforge.common.UnlockRules;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.UnmodifiableCommentedConfig;
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.mojang.logging.LogUtils;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.bus.api.IEventBus;
@@ -28,19 +30,21 @@ public final class ServerConfig {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Pattern LIMIT_ENTRY = Pattern.compile("([^=\\s]+)\\s*=\\s*([0-9]{1,3})");
     private static final IConfigSpec SPEC;
+    private static final Map<String, String> POLICY_PATHS = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private static final ModConfigSpec.ConfigValue<Object> XP;
     private static final ModConfigSpec.ConfigValue<Object> DIAMONDS;
     private static final ModConfigSpec.ConfigValue<Object> EXTRA;
     private static final ModConfigSpec.ConfigValue<Object> MULTIPLIER;
     private static final ModConfigSpec.ConfigValue<Object> MODDED_EXTRA;
     private static final ModConfigSpec.ConfigValue<Object> LIMITS;
+    private static final ModConfigSpec.ConfigValue<Object> APOTHIC_LIMITS;
     private static final ModConfigSpec.ConfigValue<Object> ENCHANTING;
     private static final ModConfigSpec.ConfigValue<Object> OVERENCHANTING;
     private static final ModConfigSpec.ConfigValue<Object> LOCKED;
     private static final ModConfigSpec.ConfigValue<Object> UNLOCKS;
     /** Read once per menu opening or purchase. A null rule set disables purchases. */
-    public record Policy(Pricing pricing, @Nullable UnlockRules access) {}
-    private static volatile Policy policy = new Policy(Pricing.DEFAULT, null);
+    public record Policy(Pricing pricing, @Nullable UnlockRules access, boolean useApothicEnchantingLimits) {}
+    private static volatile Policy policy = new Policy(Pricing.DEFAULT, null, false);
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -67,6 +71,9 @@ public final class ServerConfig {
                 "-1 follows extraLevels, 0 disables extra levels, and 1 to " + Pricing.MAX_EXTRA
                     + " limits the number of extra levels. Some mods do not scale above the normal maximum.")
             .define("moddedExtraLevels", Pricing.DEFAULT.moddedExtraLevels(), Objects::nonNull);
+        APOTHIC_LIMITS = b.comment("Cap each enchantment at Apothic Enchanting's limit, even with extra levels or overrides.",
+                "Only applies with Apothic Enchanting on 1.21.1 or 26.1.2. Does not change prices or grant levels.")
+            .define("useApothicEnchantingLimits", false, Objects::nonNull);
         LIMITS = b.comment("Override the vanilla or modded limit for individual enchantments.",
                 "Use an absolute maximum level from 1 to 255, or 0 to disable extra levels for that ID.",
                 "Overrides cannot lower the loaded maximum or exceed the extraLevels ceiling.",
@@ -92,25 +99,63 @@ public final class ServerConfig {
                 "Malformed or duplicate rules block purchases. Check the server log for the entry number.")
             .define("unlockRules", List.of(), Objects::nonNull);
         b.pop();
-        SPEC = new SectionSpec(b.build());
+        ModConfigSpec spec = b.build();
+        // All policy keys are unique. Keep the expected spelling and section in sync with the spec.
+        for (var section : spec.getValues().entrySet()) {
+            String name = section.getKey();
+            POLICY_PATHS.put(name, name);
+            UnmodifiableConfig settings = section.getRawValue();
+            for (var setting : settings.entrySet()) {
+                POLICY_PATHS.put(setting.getKey(), name + "." + setting.getKey());
+            }
+        }
+        SPEC = new SectionSpec(spec);
     }
 
     private ServerConfig() {}
 
-    private static @Nullable String malformedSection(UnmodifiableCommentedConfig config) {
-        for (String section : List.of("pricing", "overenchanting", "access")) {
-            Object value = config.getRaw(section);
-            if (value != null && !(value instanceof CommentedConfig)) {
-                return section;
+    private static @Nullable String structureError(Object value, String parent) {
+        if (value instanceof UnmodifiableConfig config) {
+            for (var entry : config.entrySet()) {
+                String key = entry.getKey();
+                // A quoted TOML key containing dots is one literal key, even if it looks like a valid path.
+                String part = key.contains(".") || key.isEmpty() ? "'" + key + "'" : key;
+                String path = parent.isEmpty() ? part : parent + "." + part;
+                String expected = POLICY_PATHS.get(key.substring(key.lastIndexOf('.') + 1));
+                Object child = entry.getRawValue();
+                if (parent.isEmpty() && path.equals(expected) && !(child instanceof CommentedConfig)) {
+                    return "Expected a single [" + path + "] table. Check the section header.";
+                }
+                // Prefer the full path to the misplaced lock over just the name of its parent table.
+                String error = structureError(child, path);
+                if (error != null) {
+                    return error;
+                }
+                if (expected != null && !path.equals(expected)) {
+                    return "Unexpected setting " + path + ". Use " + expected + ".";
+                }
+                if (expected == null && path.startsWith("access.")) {
+                    return "Unknown setting " + path + ". Check the spelling of keys in [access].";
+                }
+            }
+        } else if (value instanceof List<?> entries) {
+            for (int i = 0; i < entries.size(); i++) {
+                Object child = entries.get(i);
+                if (child instanceof UnmodifiableConfig || child instanceof List<?>) {
+                    String error = structureError(child, parent + "[" + (i + 1) + "]");
+                    if (error != null) {
+                        return error;
+                    }
+                }
             }
         }
         return null;
     }
 
     /**
-     * NeoForge replaces a non-table section with defaults before the load event. That can erase
-     * every lock in an accidental [[access]] array. Keep such files intact for readPolicy to reject
-     * on every load. Missing sections and ordinary tables still get the normal defaults and comments.
+     * NeoForge replaces malformed sections and removes unknown keys before the load event. Keep
+     * misplaced policy settings intact for readPolicy to reject on every load. Missing settings
+     * and unrelated obsolete keys still get normal correction.
      */
     private record SectionSpec(ModConfigSpec delegate) implements IConfigSpec {
         @Override
@@ -126,12 +171,12 @@ public final class ServerConfig {
         @Override
         public boolean isCorrect(UnmodifiableCommentedConfig config) {
             // FML asks whether to rewrite the file. Only readPolicy decides if it permits purchases.
-            return malformedSection(config) != null || delegate.isCorrect(config);
+            return structureError(config, "") != null || delegate.isCorrect(config);
         }
 
         @Override
         public void correct(CommentedConfig config) {
-            if (malformedSection(config) == null) {
+            if (structureError(config, "") == null) {
                 delegate.correct(config);
             }
         }
@@ -139,7 +184,7 @@ public final class ServerConfig {
         @Override
         public void acceptConfig(@Nullable ILoadedConfig loaded) {
             // The delegate also attempts correction on acceptance. Clear any previous cached values.
-            delegate.acceptConfig(loaded != null && malformedSection(loaded.config()) != null ? null : loaded);
+            delegate.acceptConfig(loaded != null && structureError(loaded.config(), "") != null ? null : loaded);
         }
     }
 
@@ -159,9 +204,9 @@ public final class ServerConfig {
         }
         Pricing pricing = Pricing.DEFAULT;
         try {
-            String section = malformedSection(event.getConfig().getLoadedConfig().config());
-            if (section != null) {
-                throw new IllegalArgumentException("Expected a single [" + section + "] table. Check the section header.");
+            String error = structureError(event.getConfig().getLoadedConfig().config(), "");
+            if (error != null) {
+                throw new IllegalArgumentException(error);
             }
             if (!(MULTIPLIER.get() instanceof Number multiplier) || !Double.isFinite(multiplier.doubleValue())
                     || multiplier.doubleValue() < 1 || multiplier.doubleValue() > Pricing.MAX_MULTIPLIER) {
@@ -172,9 +217,9 @@ public final class ServerConfig {
                 integer(EXTRA, Pricing.MAX_EXTRA), multiplier.doubleValue(),
                 integer(MODDED_EXTRA, -1, Pricing.MAX_EXTRA), enchantmentLimits(list(LIMITS)));
             policy = new Policy(pricing, new UnlockRules(requireEnchantingAccess(), requireOverenchantingAccess(),
-                list(LOCKED), list(UNLOCKS)));
+                list(LOCKED), list(UNLOCKS)), flag(APOTHIC_LIMITS));
         } catch (IllegalArgumentException e) {
-            policy = new Policy(pricing, null);
+            policy = new Policy(pricing, null, false);
             if (LOGGER.isErrorEnabled()) {
                 LOGGER.error("Starforge purchases disabled due to invalid {}. {}", FILE, e.getMessage());
             }

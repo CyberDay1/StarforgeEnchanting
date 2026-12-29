@@ -24,16 +24,19 @@ If the server declines a payment, the right panel explains why and confirms that
 
 | What you see | What to check |
 |---|---|
+| **No offers** | Try a book. If it also has no offers, check the server log for missing IDs in the offered tag. Correct the datapack and reload it. |
 | **No matches** | Right-click the search field to clear it. Try a plain book and the full ID. |
 | **Enchanting is locked for you at this table.** | Check the `enchanting` rule and `requireEnchantingAccess`. |
 | **You haven't unlocked this enchantment.** | Check the individual ID in `unlockRules` and `lockedEnchantments`. |
 | **Extra locked** | Check the `overenchanting` rule and `requireOverenchantingAccess`. Normal levels can still be bought. |
-| **Already at max level** | Check `extraLevels` and the [individual limit](../modpack-configuration.md#extra-level-limits). For modded enchantments without an override, also check `moddedExtraLevels`. A grant alone cannot raise the cap. |
+| **Already at max level** | Check `extraLevels`, the [individual limit](../modpack-configuration.md#extra-level-limits) and any [Apothic ceiling](../modpack-configuration.md#apothic-enchanting-ceilings). For modded enchantments without an override, also check `moddedExtraLevels`. A grant alone cannot raise the cap. |
+| **Apothic Enchanting disables this enchantment.** | The pack has set its effective level cap to zero. Ask the pack author whether this is intentional. |
+| **Enchantment limits unavailable.** | Wait for Apothic Enchanting to finish loading, then reopen the table. If this persists, check the server log for `Starforge cannot read Apothic Enchanting limits`. |
 | **Conflicts with …** | Check the enchantments already on the item. Try a fresh item to isolate the conflict. |
 | **XP short** | The cost is in XP points. Check the number beside **have**. |
-| **Your cost changed** | Another player may have withdrawn shared diamonds, or you may have left Creative. Select the enchantment again and check the new price before buying. |
+| **Your cost changed** | Check the new split. Press **Review cost** to accept the increase, then **Enchant** to buy. If the server rejected a pending purchase, select the enchantment again. No payment was taken. |
 | **Payment failed** | Check your current XP and diamonds, then select the enchantment again. |
-| **Item refused upgrade** | The item did not accept the selected level. Try another item or check the mod's compatibility rules. |
+| **Item refused upgrade** | Check whether the item supports the selected level. A conversion can also fail if it changes another enchantment or activates a conflicting, locked or over-limit enchantment. |
 | **Anvils cap book levels** | Apply extra levels directly to the gear. A vanilla anvil can discard the extra levels on transfer. |
 | **Effect may be capped** | Check whether the enchantment gives an additional benefit above its normal maximum. |
 | **Piercing may fail** | Choose level 127 or lower. Test projectile behavior in your pack before enabling higher levels. |

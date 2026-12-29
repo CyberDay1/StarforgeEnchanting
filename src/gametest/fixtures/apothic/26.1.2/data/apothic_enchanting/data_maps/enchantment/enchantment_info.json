@@ -1,0 +1,6 @@
+{
+  "values": {
+    "minecraft:efficiency": { "max_level": 9, "level_cap": 6 },
+    "minecraft:fortune": { "max_level": 5, "level_cap": 0 }
+  }
+}

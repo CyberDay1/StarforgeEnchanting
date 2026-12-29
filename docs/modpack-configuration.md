@@ -8,13 +8,13 @@ nav_order: 1
 
 ## Which file to edit
 
-Install matching Starforge builds on the server and clients. Version 1.0.2 uses network protocol 6. In singleplayer, the integrated server reads the instance configuration.
+Install matching Starforge builds on the server and clients. Version 1.0.3 uses network protocol 7. Update both sides together. In singleplayer, the integrated server reads the instance configuration.
 
 Start the game or server once to generate `config/starforge_enchanting-server.toml`. Edit it while the server is stopped, then restart. For a pack that wants up to two extra levels, use the [example TOML](starforge_enchanting-server.toml). The shipped defaults keep normal enchantment limits and require no unlocks.
 
 NeoForge also supports a world-specific file of the same name. Use the world's `serverconfig/` folder on 1.21.1, 26.1.2 and 26.2, or `syncedconfig/` on 26.3 and 26.4.1. A world override takes precedence over the instance file.
 
-Use one pair of brackets for each section header, such as `[pricing]`, `[overenchanting]` or `[access]`. Missing sections receive defaults. If you accidentally write `[[access]]` or `access = false`, Starforge leaves the file intact and blocks purchases until you fix the section. Check the server log for the affected header.
+Use one pair of brackets for each section header, such as `[pricing]`, `[overenchanting]` or `[access]`. Missing sections receive defaults. If you accidentally write `[[access]]` or `access = false`, Starforge leaves the file intact and blocks purchases until you fix the section. The same protection applies to misplaced settings such as `requireEnchantingAccess` under `[access.permissions]` and unknown keys in `[access]`. Check the server log for the path to correct. Keep a backup before editing. If the file is invalid TOML, NeoForge can replace it before Starforge reads it.
 
 ## Prices and levels
 
@@ -25,6 +25,7 @@ Use one pair of brackets for each section header, such as `[pricing]`, `[overenc
 | `overenchanting` | `extraLevels` | 0 | 0 to 254 |
 | `overenchanting` | `extraLevelMultiplier` | 2.0 | 1.0 to 100.0 |
 | `overenchanting` | `moddedExtraLevels` | -1 | -1 to 254 |
+| `overenchanting` | `useApothicEnchantingLimits` | false | `true` or `false` |
 | `overenchanting` | `enchantmentLimits` | `[]` | Up to 256 unique IDs, each with a limit from 0 to 255 |
 
 The global price applies to every enchantment. Zero disables that currency. Setting both prices to zero makes purchases free. Creative players skip payment and still need access. The table spends stored diamonds first, then the buyer's inventory and offhand.
@@ -55,6 +56,23 @@ With the usual Efficiency cap of V, this lets players buy VIII. Reducing `extraL
 
 Use the exact ID shown when you hover over the search result. For [NeoEnchants](COMPATIBILITY.md#neoenchants), use `neoenchants:vein_mine=0` instead. Each ID must be lowercase and at most 256 characters including the namespace and colon. A duplicate ID or malformed entry blocks purchases until corrected.
 
+### Apothic Enchanting ceilings
+
+On **1.21.1 and 26.1.2**, install Apothic Enchanting and set `useApothicEnchantingLimits = true` under `[overenchanting]`. Leave the setting off to keep Starforge's existing limits. Installing Apotheosis alone does not enable it.
+
+```toml
+[overenchanting]
+extraLevels = 5
+enchantmentLimits = ["minecraft:efficiency=10"]
+useApothicEnchantingLimits = true
+```
+
+The lower limit wins. If Apothic caps Efficiency at IX, this example stops at IX. If you lower `extraLevels` to 2, Starforge stops at VII. A cap below the normal Minecraft maximum also applies. The table leaves existing items above the cap alone.
+
+On 26.1.2, an Apothic data map can set a separate `level_cap` for the enchantment's effect. With `max_level = 9` and `level_cap = 6`, the table stops at VI. A `level_cap` of `0` blocks purchases for that enchantment. A value of `-1` leaves only the advertised maximum in effect.
+
+Ceilings never grant extra levels. The usual unlock and extra price still start above the enchantment's loaded Minecraft maximum. With `extraLevels = 0`, a higher Apothic limit makes no additional levels available. If the integration is absent or unsupported, Starforge uses its own limits. Reopen the table after changing either mod's settings.
+
 ### Vanilla limits
 
 These limits assume the usual vanilla definitions. Players still need enough `extraLevels`, access to the enchantment and a compatible item. The [offered tag](ENCHANTMENTS.md) controls which enchantments appear.
@@ -68,6 +86,10 @@ These limits assume the usual vanilla definitions. Players still need enough `ex
 | Normal maximum | All other vanilla enchantments, including Aqua Affinity, Channeling, Depth Strider, Flame, Infinity, Multishot and Silk Touch |
 
 Four pieces with Protection V reach the shared protection cap. Combining other protection effects can also reach that cap. Test higher overrides on the intended equipment. Quick Charge V reduces charging time to zero, Lure VI can prevent fish from biting and Piercing can fail above level 127. Vanilla anvils can lower extra levels when transferring an enchantment from a book.
+
+### Upgrading to 1.0.3
+
+Update the server and clients together. Existing prices and level limits remain in effect unless you enable the new Apothic setting. With Open Parties and Claims, losing block-use permission closes an open menu. See the [compatibility guide](COMPATIBILITY.md#open-parties-and-claims).
 
 ### Upgrading to 1.0.2
 

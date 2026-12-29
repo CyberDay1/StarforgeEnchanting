@@ -31,18 +31,29 @@ import com.cyberday1.starforge.common.TableBlockEntity;
 import com.cyberday1.starforge.common.TableMenu;
 import com.cyberday1.starforge.common.Tuning;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=26 {
+/*import net.minecraft.util.TriState;
+*///?} else {
+import net.neoforged.neoforge.common.util.TriState;
+//?}
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 
 final class MenuLifecycleTests {
     private MenuLifecycleTests() {}
@@ -155,6 +166,97 @@ final class MenuLifecycleTests {
                 clearWorld(h);
             }
         });
+    }
+
+    static void overflowPickup(GameTestHelper h) {
+        withPlayer(h, p -> {
+            place(h, p);
+            for (GameType mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) {
+                p.setGameMode(mode);
+                Inventory inventory = p.getInventory();
+                inventory.clearContent();
+                fund(p, 800, 0);
+                TableMenu m = menu(h, p);
+                if (mode == GameType.SURVIVAL) {
+                    deposit(h, p, 1);
+                }
+                for (int i = 1; i < Inventory.INVENTORY_SIZE; i++) {
+                    inventory.setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+                }
+                insert(h, p, new ItemStack(Items.BOOK, 2));
+                ask(h, p, Enchantments.EFFICIENCY, 0, 1);
+                eq(h, level(h, m.item(), Enchantments.EFFICIENCY), 1, "full inventory purchase");
+                ItemStack expected = m.item().copy();
+                ItemStack paper = new ItemStack(Items.PAPER, 4);
+                paper.set(DataComponents.CUSTOM_NAME, Component.literal("Notes"));
+                m.setCarried(paper.copy());
+                p.doCloseContainer();
+                eq(h, inventory.getFreeSlot(), -1, "full after close");
+                ItemEntity book = returnedDrop(h, p, Items.ENCHANTED_BOOK);
+                ItemEntity cursor = returnedDrop(h, p, Items.PAPER);
+                book.playerTouch(p);
+                cursor.playerTouch(p);
+                eq(h, worldItems(h), 5, mode + " immediate pickup");
+
+                // A larger identical ground stack would normally absorb the cursor and any entity-only marker.
+                ItemEntity ordinary = new ItemEntity(h.getLevel(), cursor.getX(), cursor.getY(), cursor.getZ(), paper.copyWithCount(6));
+                h.getLevel().addFreshEntity(ordinary);
+                for (ItemEntity drop : List.of(book, cursor, ordinary)) {
+                    drop.setNoGravity(true);
+                    drop.setDeltaMovement(Vec3.ZERO);
+                }
+                for (int tick = 0; tick < 64; tick++) {
+                    book.tick();
+                    cursor.tick();
+                    ordinary.tick();
+                }
+                book.playerTouch(p);
+                cursor.playerTouch(p);
+                h.assertTrue(!book.isRemoved() && ItemStack.matches(book.getItem(), expected), mode + " delayed book pickup");
+                h.assertTrue(!cursor.isRemoved() && ItemStack.matches(cursor.getItem(), paper), mode + " delayed cursor pickup");
+                eq(h, ordinary.getItem().getCount(), 6, "merged into an unprotected stack");
+                ordinary.discard();
+
+                inventory.setItem(2, ItemStack.EMPTY);
+                checkPickupRestrictions(h, p, book);
+                book.playerTouch(p);
+                h.assertTrue(book.isRemoved() && ItemStack.matches(inventory.getItem(2), expected), mode + " recovered book");
+                inventory.setItem(3, paper.copyWithCount(62));
+                cursor.playerTouch(p);
+                eq(h, world(h, Items.PAPER), mode == GameType.CREATIVE ? 4 : 2, mode + " partial capacity");
+                inventory.setItem(Inventory.SLOT_OFFHAND, paper.copyWithCount(62));
+                cursor.playerTouch(p);
+                h.assertTrue(cursor.isRemoved() && ItemStack.matches(inventory.getItem(3), paper.copyWithCount(64))
+                    && ItemStack.matches(p.getOffhandItem(), paper.copyWithCount(64)), mode + " recovered cursor");
+                eq(h, worldItems(h), 0, mode + " leftovers");
+            }
+        });
+    }
+
+    private static ItemEntity returnedDrop(GameTestHelper h, ServerPlayer p, Item item) {
+        var drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(1), e -> e.getItem().is(item));
+        eq(h, drops.size(), 1, "returned " + item);
+        eq(h, drops.getFirst().getTarget(), p.getUUID(), "overflow pickup owner");
+        return drops.getFirst();
+    }
+
+    private static void checkPickupRestrictions(GameTestHelper h, ServerPlayer p, ItemEntity book) {
+        book.setDefaultPickUpDelay();
+        book.playerTouch(p);
+        h.assertTrue(!book.isRemoved(), "pickup delay bypassed");
+        book.setNoPickUpDelay();
+        Consumer<ItemEntityPickupEvent.Pre> veto = event -> {
+            if (event.getItemEntity() == book) {
+                event.setCanPickup(TriState.FALSE);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(ItemEntityPickupEvent.Pre.class, veto);
+        try {
+            book.playerTouch(p);
+            h.assertTrue(!book.isRemoved(), "another mod's veto bypassed");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
     }
 
     static void shutdown(GameTestHelper h) {

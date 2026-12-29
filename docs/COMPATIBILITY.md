@@ -41,6 +41,18 @@ With a matching NeoEnchants build installed, put a book in the input and type `@
 
 [Extra levels](modpack-configuration.md#prices-and-levels) raise the level stored on the item. Each mod controls how the level affects gameplay. With the default NeoEnchants settings, Vein Mine can break up to 64 connected blocks at V and 144 at X. The effective level also depends on the limits in `config/neoenchants.json`.
 
+## Open Parties and Claims
+
+With [Open Parties and Claims](https://modrinth.com/mod/open-parties-and-claims) installed, Starforge follows the claim's block-use rules. Anyone allowed to use the table can spend or withdraw its shared diamonds. A Starforge progression lock only controls enchanting.
+
+If the claim changes while the table is open, the server rechecks access. Losing access closes the menu, returns private items and leaves the shared slot in the table. A pending purchase cannot charge the player after access is lost. Changing claim settings does not grant enchantment unlocks.
+
+On 26.4.1, Open Parties and Claims 0.34.2 requires **NeoForge 26.4.1.7-beta or newer**. This is higher than the version used for Starforge's regular build.
+
+## Apotheosis and Apothic Enchanting
+
+[Apothic Enchanting](https://modrinth.com/mod/apothic-enchanting) supplies the enchantment caps. On 1.21.1 and 26.1.2 you can [enable hard ceilings](modpack-configuration.md#apothic-enchanting-ceilings) with or without the main Apotheosis mod. Only the server reads these limits. They apply to Starforge purchases, including explicit overrides. Affix bonuses, loot and anvil rules stay with their respective mods.
+
 ## Other mods and datapacks
 
 Starforge reads the server's loaded enchantments and the [offered tag](ENCHANTMENTS.md). For gear it also checks the item's supported enchantments. Modded compatibility rules and conflicts still apply. Anvils, loot, vanilla enchanting and other mods' menus keep their own level limits and costs.
